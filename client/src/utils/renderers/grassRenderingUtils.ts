@@ -344,7 +344,7 @@ export function renderGrass(
     
     // Fallback for missing/loading images
     if (!img || !img.complete || img.naturalHeight === 0) {
-        if (layer === 'front') return;
+        if (layer && layer !== 'rear') return;
         const alpha = lodLevel === 'far' ? 0.3 : 0.7;
         const size = lodLevel === 'far' ? 16 : 32;
         renderCyberpunkAssetPlaceholder(ctx, {

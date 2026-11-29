@@ -3,7 +3,7 @@ import { imageManager } from '../../../utils/renderers/imageManager';
 import { getPaintedScenerySource } from './paintedScenery';
 import { grassRootY, isTallGrass, type GrassLayer } from './grassLayout';
 
-type GrassArt = 'forest' | 'meadow' | 'sedge' | 'tundra' | 'dune' | 'lyme';
+type GrassArt = 'forest' | 'meadow' | 'sedge' | 'tundra' | 'dune' | 'lyme' | 'cover';
 const sources = {
   forest: getPaintedScenerySource('ForestGrassTuft'),
   meadow: getPaintedScenerySource('MeadowGrassTuft'),
@@ -11,10 +11,11 @@ const sources = {
   tundra: getPaintedScenerySource('TundraGrassTuft'),
   dune: getPaintedScenerySource('BeachDuneTuft'),
   lyme: getPaintedScenerySource('BeachLymeGrass'),
+  cover: getPaintedScenerySource('TallGrassCoverClump'),
 } satisfies Record<GrassArt, string | undefined>;
 
 // Trim the transparent padding so these sprites share a ground anchor.
-const bounds: Record<GrassArt, readonly [number, number, number, number]> = {
+const bounds: Partial<Record<GrassArt, readonly [number, number, number, number]>> = {
   forest: [45, 123, 134, 101],
   meadow: [44, 97, 137, 127],
   sedge: [37, 110, 151, 114],
@@ -108,7 +109,7 @@ function paintTuft(
   const source = sources[art];
   const img = loadedImage ?? (source && imageManager.getImage(source));
   if (!img) return;
-  const [sx, sy, sw, sh] = bounds[art];
+  const [sx, sy, sw, sh] = bounds[art] ?? [0, 0, img.naturalWidth, img.naturalHeight];
   if (tipShift || mirrored) {
     ctx.save();
     // Shear around the root. The leaves move laterally while the soil contact stays put.
@@ -139,17 +140,28 @@ export function renderPaintedGrass(
     const height = (1 - (motion?.flatten ?? 0)) * size;
     const lean = (motion?.lean ?? 0) + sway;
     const companion = art === 'lyme' ? 'dune' : tag.includes('Tundra') || tag.includes('Alpine') ? 'tundra' : 'forest';
-    if (layer !== 'front') {
+    const mirrored = seed % 2 === 0;
+    // The dense leaves retain their canopy even when a player brushes the tips aside.
+    const coverHeight = (0.98 + ((seed >>> 11) % 10) / 100) * (1 - (motion?.flatten ?? 0) * 0.28);
+    if (!layer || layer === 'rear') {
       const y = grassRootY(grass.serverPosY, 'rear');
-      paintTuft(ctx, art, x - 19, y, 48, 61 * height, lean * 0.68, seed % 2 === 0, img);
-      paintTuft(ctx, art, x + 21, y, 45, 70 * height, lean * 0.88, seed % 2 !== 0, img);
+      paintTuft(ctx, 'cover', x - 5, y, 129, 146 * coverHeight, lean * 0.51, !mirrored);
+      paintTuft(ctx, art, x - 27, y, 51, 64 * height, lean * 0.68, mirrored, img);
+      paintTuft(ctx, art, x + 29, y, 49, 76 * height, lean * 0.88, !mirrored, img);
       paintTuft(ctx, companion, x + 40, y, 34, 21 * size);
     }
-    if (layer !== 'rear') {
+    if (!layer || layer === 'middle') {
+      const y = grassRootY(grass.serverPosY, 'middle');
+      paintTuft(ctx, art, x - 44, y - 4, 45, 71 * height, lean - 3, true, img);
+      paintTuft(ctx, 'cover', x, y, 145, 131 * coverHeight, lean * 0.6, mirrored);
+      paintTuft(ctx, art, x + 45, y, 38, 80 * height, lean + 4, false, img);
+    }
+    if (!layer || layer === 'front') {
       const y = grassRootY(grass.serverPosY, 'front');
-      paintTuft(ctx, art, x - 29, y - 4, 42, 76 * height, lean - 3, true, img);
-      paintTuft(ctx, art, x + 26, y - 3, 45, 77 * height, lean + 4, false, img);
-      paintTuft(ctx, art, x, y, 51, 88 * height, lean, seed % 2 !== 0, img);
+      paintTuft(ctx, 'cover', x + (mirrored ? 5 : -5), y - 2, 137, 145 * coverHeight, lean * 0.44, !mirrored);
+      paintTuft(ctx, companion, x - 46, y - 6, 52, 37 * size, lean * 0.3, mirrored);
+      paintTuft(ctx, companion, x + drift * 3, y + 2, 46, 17 * size, lean * 0.22, !mirrored);
+      paintTuft(ctx, art, x + 42, y, 42, 67 * height, lean * 0.73, !mirrored, img);
     }
   } else {
     const y = grassRootY(grass.serverPosY);

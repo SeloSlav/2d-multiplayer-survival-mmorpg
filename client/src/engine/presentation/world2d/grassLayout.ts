@@ -1,6 +1,8 @@
 import { gameConfig } from '../../../config/gameConfig';
 
-export type GrassLayer = 'rear' | 'front';
+export const GRASS_LAYERS = ['rear', 'middle', 'front'] as const;
+export type GrassLayer = typeof GRASS_LAYERS[number];
+const GRASS_ROOT_OFFSETS: Record<GrassLayer, number> = { rear: 32, middle: 55, front: 87 };
 
 const tallGrassTags = new Set([
   'TallGrassA', 'TallGrassB', 'TallGrassTundraA', 'TallGrassTundraB',
@@ -16,5 +18,5 @@ export const CUTOUT_PLAYER_GROUND_FRACTION = 0.895;
 export const CUTOUT_PLAYER_GROUND_OFFSET = gameConfig.playerSpriteHeight * (CUTOUT_PLAYER_GROUND_FRACTION - 0.5);
 
 export function grassRootY(y: number, layer?: GrassLayer): number {
-  return y + (layer === 'front' ? 58 : layer === 'rear' ? 17 : 5);
+  return y + (layer ? GRASS_ROOT_OFFSETS[layer] : 5);
 }

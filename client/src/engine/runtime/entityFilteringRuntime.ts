@@ -87,7 +87,7 @@ import {
   isSeaStack // ADDED SeaStack type guard import
 } from '../../utils/typeGuards';
 import { InterpolatedGrassData } from './grassInterpolationRuntime';
-import { CUTOUT_PLAYER_GROUND_OFFSET, grassRootY, isTallGrass, type GrassLayer } from '../presentation/world2d/grassLayout';
+import { CUTOUT_PLAYER_GROUND_OFFSET, GRASS_LAYERS, grassRootY, isTallGrass, type GrassLayer } from '../presentation/world2d/grassLayout';
 import { isWebGpuWorldEnabled } from '../presentation/world3d/rendererRollout';
 import { COMPOUND_BUILDINGS, getBuildingWorldPosition, getMonumentBuildings } from '../../config/compoundBuildings'; // Import compound buildings config
 import { hasActiveStoneDestruction, checkStoneDestructionVisibility } from '../../utils/renderers/stoneRenderingUtils'; // Import stone destruction tracking
@@ -1068,8 +1068,9 @@ export class EntityFilteringRuntime {
         x = (entity as any).posX;
         y = (entity as any).posY;
       }
-      width = 120;
-      height = 140;
+      const tallerCanopy = isTallGrass(entity.appearanceType?.tag);
+      width = tallerCanopy ? 160 : 120;
+      height = tallerCanopy ? 190 : 140;
     } else if ((entity as any).posX !== undefined && (entity as any).seedType !== undefined) {
       // Handle planted seeds - check for seed-specific properties
       x = (entity as any).posX;
@@ -2307,8 +2308,7 @@ export class EntityFilteringRuntime {
     const usePaintedGrassLayers = !isWebGpuWorldEnabled();
     visibleGrass.forEach(grass => {
       if (usePaintedGrassLayers && isTallGrass(grass.appearanceType.tag)) {
-        addEntity('grass', grass, 'rear');
-        addEntity('grass', grass, 'front');
+        for (const layer of GRASS_LAYERS) addEntity('grass', grass, layer);
       } else {
         addEntity('grass', grass);
       }

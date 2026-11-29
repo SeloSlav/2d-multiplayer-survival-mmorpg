@@ -35,11 +35,18 @@ The 3D WebGPU renderer is the default. To switch to the 2D renderer, add a `worl
 
 Use your local client port if it differs from `3008`, and use `&` instead of `?` if the URL already has query parameters. The selection is remembered in the browser tab's session, including through authentication redirects; use the corresponding URL above to switch back. The 3D renderer requires a browser and device with WebGPU support. If WebGPU is unavailable, select the 2D renderer explicitly.
 
-The 2D renderer uses painterly terrain, plants, ore, shoreline props, village buildings, camp equipment, construction materials, and pickups. Babushka's articulated cutout rig supports 54 wearable items across six equipment slots. The world also uses animated cutout wildlife and apparitions and procedural fire and water. The standalone art study runs at `/cutout-lab.html` on the port printed by `npm run dev`. It uses local sample data so you can walk around the clearing, change outfits, and use the hatchet or lantern without signing in.
+The 2D renderer uses painterly terrain, plants, ore, shoreline props, village buildings, camp equipment, construction materials, and pickups. Babushka's articulated cutout rig supports 54 wearable items across six equipment slots. The world also uses animated cutout wildlife and apparitions and procedural fire and water. The standalone art study runs at `/cutout-lab.html` on the port printed by `npm run dev`. It uses local sample data so you can walk around the clearing, change outfits, and use the hatchet or lantern without signing in. The WebGPU previews at `/engine-lab.html` and `/animation-lab.html` show world objects, outfits, and individual actions.
+
+In WebGPU, changing weather drives vegetation sway, clouds cast shadows on the ground, and survivors animate with their equipped armor and weapons. The wildlife and apparitions have species-specific animation and effects. [WebGPU renderer notes](./docs/webgpu-migration.md)
 
 ## Table of Contents
 
 - [Graphics and renderer selection](#graphics-and-renderer-selection)
+- [Gameplay and abilities](#gameplay-and-abilities)
+  - [Stealth and ambushes](#stealth-and-ambushes)
+  - [Movement and combat](#movement-and-combat)
+  - [Natural combat cover](#natural-combat-cover)
+  - [Fishing and shelter](#fishing-and-shelter)
 - [⚡ Quick Local Setup](#️-quick-local-setup)
 - [🐳 Docker Compose (Alternative)](#-docker-compose-alternative)
 - [🗺️ Roadmap](#️-roadmap)
@@ -56,6 +63,51 @@ The 2D renderer uses painterly terrain, plants, ore, shoreline props, village bu
 - [🎨 Art Generation Prompts](#-art-generation-prompts)
 - [🤝 Contributing](#-contributing)
 - [📜 License](#-license)
+
+## Gameplay and abilities
+
+### Stealth and ambushes
+
+Press `C` to crouch. Crouching in a living tall stand further reduces how far hostile apparitions can spot you. Shorebound can wait inside a stand and rush you as you approach. Cutting the grass opens up the spot until it regrows. In the 2D renderer, overlapping clumps conceal a crouched survivor as the blades bend around their planted roots.
+
+| Standing | Crouching |
+| --- | --- |
+| <img src="./docs/screenshots/tall-grass-standing.jpg" alt="Babushka’s red scarf visible above the center of the tall grass" width="420"> | <img src="./docs/screenshots/tall-grass-crouching.jpg" alt="Babushka concealed in the same stand of tall grass" width="420"> |
+
+*Babushka at the same spot and camera angle in the 2D renderer.*
+
+### Movement and combat
+
+| Action | Default input |
+| --- | --- |
+| Jump in place | Press `Space` while stationary. |
+| Dodge roll | Press `Space` while moving on land. |
+| Throw an equipped melee weapon or eligible tool | Hold the right mouse button to aim and release it to throw. |
+| Revive a knocked-out survivor | Approach them and hold `E`. |
+
+Arrows and thrown weapons use height-aware trajectories. Your position and stance affect the launch height, and projectiles can arc over low obstacles. Shots at wildlife account for the animal's footprint and height.
+
+![A stone hatchet in flight after a survivor throws it in a WebGPU scene](./docs/screenshots/throwing-hatchet.jpg)
+
+*The stone hatchet in flight, captured in the WebGPU animation preview.*
+
+### Natural combat cover
+
+Fallen timber, driftwood, and rock piles provide destructible cover. Their height lets low shots hit the obstacle while higher shots can clear it. Ground wildlife routes around barricades, and a crouched survivor can use one to avoid initial apparition detection. [Cover rules and biome variants](./docs/combat-cover.md)
+
+![Babushka crouches behind fallen timber as a Shorebound crosses the forest trail](./docs/screenshots/natural-combat-cover.jpg)
+
+*Fallen timber between Babushka and a Shorebound in a staged WebGPU scene.*
+
+### Fishing and shelter
+
+Fish from the shore with a reed rod, cook your catch at camp, and use shelters and village interiors to get out of the rain. Indoors, characters cool more slowly and wildlife drops indoor targets. The WebGPU renderer uses cutaways to reveal occupied rooms. [Indoor shelter rules](./docs/indoor-cover.md)
+
+| Casting from shore | Inside a wooden base |
+| --- | --- |
+| <img src="./docs/screenshots/fishing-cast.jpg" alt="A survivor casting a reed fishing rod from the shoreline" width="420"> | <img src="./docs/screenshots/shelter-cutaway.jpg" alt="A survivor inside a wooden base with an interior cutaway" width="420"> |
+
+*Staged actions and construction in the WebGPU previews.*
 
 ## ⚡ Quick Local Setup
 
@@ -253,7 +305,7 @@ spacetime generate --no-config --include-private -p . -l typescript -o ../client
 - 🏹 Ranged Weapons & Ammunition: Bow combat with different arrow types (stone, iron, fire arrows), arrow cycling system
 - 🩸 Active Effects System: Bleed damage, burn damage, and other status effects
 - 💀 Player Corpses: Harvestable corpses that yield primitive resources when players die
-- 😵 Knock Out System: Combat state with temporary incapacitation and a chance to spontaneously recover
+- 😵 Knock Out System: Temporary incapacitation, spontaneous recovery, and reviving a downed survivor
 - 🏠 Player Shelter: Personal shelter system where only the owner can enter and keep their campfire safe from the rain
 - 🛏️ Sleeping Bags: Placeable respawn points that persist between deaths
 - 🏗️ Construction System: Base building (walls, floors, etc.)
@@ -271,6 +323,10 @@ spacetime generate --no-config --include-private -p . -l typescript -o ../client
 - 🧱 Walls & Gates: Buildable wooden walls, lockable gates, lockable storage, fire arrow structure damage, and water-based fire extinguishing
 - ⚔️ Tool/Weapon Durability
 - 🔫 Firearm System: Guns with ammo types, reloading mechanics, and recoil
+- 🏃 Directional dodge rolls and standing jumps
+- 🪓 Height-aware projectiles and throwable melee weapons
+- 🌾 Tall-grass concealment, Shorebound ambushes, and destructible natural cover
+- 🎨 Painterly 2D cutouts and a WebGPU 3D renderer for the same world
 
 **Planned (📋):** 
 
@@ -278,7 +334,6 @@ spacetime generate --no-config --include-private -p . -l typescript -o ../client
 - 🤖 Neutral Faction & NPCs: Need to add AI NPCs in the monuments (add more monuments) that you can interact with or give quests
 - 🔑 Social Auth (Steam, Discord, Twitch)
 - 🔬 Advanced Tech Tree: The "faction" unlocks which I'll work on if the game gets traction but as of now the main survival tech tree is fully unlocked
-- 🎨 Graphical Overhaul (Hiring Pixel Artists!)
 
 > **Note:** Between this project and others, I might be away for some time - usually tending to olive trees or working on freelance projects. Feel free to contribute! If you're interested in contributing to the main project, the planned features listed above would be fantastic starting points! I'd love to see what the community builds with this foundation. 🎮
 
@@ -288,6 +343,7 @@ spacetime generate --no-config --include-private -p . -l typescript -o ../client
 | Layer       | Technologies                 |
 | ----------- | ---------------------------- |
 | Frontend    | React 19, Vite 6, TypeScript |
+| Rendering   | Canvas 2D, Three.js with WebGPU |
 | Multiplayer | SpacetimeDB 2.0              |
 | Backend     | Rust (WebAssembly)           |
 | Development | Node.js 22+                  |
