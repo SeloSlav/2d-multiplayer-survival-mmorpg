@@ -1664,11 +1664,12 @@ test('entity-ID variants are deterministic and distinct', () => {
   assert.notDeepEqual(sampleA, Array.from({ length: 12 }, () => c()));
 });
 
-test('WebGPU is the default and an explicit legacy choice survives authentication', () => {
+test('Painted 2D is the default and explicit renderer choices survive authentication', () => {
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
-  values.set('broth:world-presentation-migration', 'legacy');
-  assert.equal(resolveWorldRenderer('', storage), 'webgpu');
+  values.set('broth:world-presentation-migration', 'webgpu');
+  assert.equal(resolveWorldRenderer('', storage), 'legacy');
+  assert.equal(resolveWorldRenderer('?worldRenderer=unknown', storage), 'legacy');
   assert.equal(resolveWorldRenderer('?worldRenderer=webgpu', storage), 'webgpu');
   assert.equal(resolveWorldRenderer('?code=returned-auth-code', storage), 'webgpu');
   assert.equal(resolveWorldRenderer('?worldRenderer=unknown', storage), 'webgpu');
@@ -1677,7 +1678,9 @@ test('WebGPU is the default and an explicit legacy choice survives authenticatio
   assert.equal(resolveWorldRenderer('?worldRenderer=webgpu', storage), 'webgpu');
   assert.equal(resolveWorldRenderer('', storage), 'webgpu');
   const blockedStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
-  assert.equal(resolveWorldRenderer('', blockedStorage), 'webgpu');
+  assert.equal(resolveWorldRenderer('', blockedStorage), 'legacy');
+  assert.equal(resolveWorldRenderer('?worldRenderer=webgpu', blockedStorage), 'webgpu');
+  assert.equal(resolveWorldRenderer('?worldRenderer=legacy', blockedStorage), 'legacy');
 });
 
 function auditMeshes(group) {

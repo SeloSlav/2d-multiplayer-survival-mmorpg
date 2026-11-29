@@ -1,6 +1,6 @@
 # WebGPU world presentation migration
 
-The target is a real 3D world rendered exclusively by Three.js WebGPU, with a fixed low oblique orthographic camera 30° above the ground so the survivor's face remains visible, and a deliberately low-resolution image. UI and inventory icons remain 2D. SpacetimeDB, authoritative coordinates, collision, prediction, reducers, and gameplay rules remain authoritative.
+This document tracks the optional 3D renderer. It uses Three.js WebGPU, a fixed low oblique orthographic camera 30° above the ground so the survivor's face remains visible, and a deliberately low-resolution image. UI and inventory icons remain 2D. SpacetimeDB, authoritative coordinates, collision, prediction, reducers, and gameplay rules remain authoritative.
 
 ## Visual contract
 
@@ -24,15 +24,15 @@ The target is a real 3D world rendered exclusively by Three.js WebGPU, with a fi
 5. Construction: foundations and all shapes/tiers, walls/doors/fences/ceilings, placement previews, interior visibility, every production/storage/placeable type.
 6. World content: all monument parts and landmarks, underwater objects, projectiles, dropped item models and interaction feedback.
 7. Atmosphere: shared day/night and weather, rain/snow, wetness, clouds, fire/smoke, combat and status effects.
-8. Removal and verification: remove reachable legacy world-rendering imports/preloads, preserve UI icons, prove gameplay parity and complete representative visual/performance captures.
+8. Renderer selection and verification: load world assets for the selected renderer, preserve UI icons, prove gameplay parity and complete representative visual/performance captures.
 
 An initial procedural model is a foundation, not final art. Every asset family must be inspected and refined. Unsupported asset variants must remain visible in diagnostics; generic replacement geometry is not a completion gate.
 
 ## Current inspection entries
 
 - `/engine-lab.html`: separate development-only entry, no login or server needed; it is not routed through or imported by the existing game UI or app entry. Shared 3D renderer/model factories, articulated survivor and hand socket, animal rigs, terrain palettes, trees/rocks/plants, construction and storage/camp inspection scenes. Controls expose seed/reset, freeze, camera scales, held equipment and lit/unlit/geometry views.
-- `/`: the real runtime selects the WebGPU world by default, including after authentication. An obsolete saved migration choice is ignored. It uses the existing SpacetimeDB snapshots, prediction, input actions and remote interpolation. WebGPU failure is terminal and never selects a legacy renderer as fallback.
-- At the user's request, `/?worldRenderer=legacy` explicitly opts into the existing 2D world for that browser tab, including through authentication redirects. `/?worldRenderer=webgpu` switches it back. This is an intentional user selection, not an automatic fallback; no existing UI files were changed to add a settings control.
+- `/` opens painted 2D in a fresh session. Both renderers use the same SpacetimeDB snapshots, prediction, input actions, and remote interpolation.
+- `/?worldRenderer=webgpu` selects WebGPU 3D and `/?worldRenderer=legacy` selects painted 2D. The choice stays with the tab through authentication redirects. Select painted 2D if the browser cannot initialize WebGPU.
 
 Initial browser verification confirmed WebGPU device creation and rendering at 1280×720 CSS / 640×360 internal pixels, with no renderer errors. Static material instancing reduced the sample scene from roughly 960 to roughly 510 draws (counts include shadow work). These are preliminary CPU-side diagnostics, not measured GPU frame timings. The production build (SEO prerender skipped) and ten focused geometry/projection/input/attachment/instancing/failure/lifecycle checks passed during the first implementation pass. The browser also verified keyboard position updates, camera scale changes, weapon changes, lit/unlit/wireframe views, and seed changes with device reinitialization. A live authenticated SpacetimeDB gameplay session has not yet been verified.
 
