@@ -20,6 +20,10 @@ The source code is open for you to study, run locally, fork, and use as the foun
 
 *A staged coastal camp captured in the 2D renderer. The survivors carry the painted stone pickaxe, repair hammer, kayak paddle, and scythe.*
 
+![Babushka with a painted hunting bow on a woodland trail, with her inventory open beside her](./preview-2d-inventory.jpg)
+
+*Babushka on a woodland trail with the painted hunting bow equipped and her inventory open. Captured in the 2D renderer with staged gameplay data.*
+
 ![The 3D WebGPU renderer showing a survivor, campfire and wooden structure in a forest clearing](./preview-3d.jpg)
 
 *The 3D renderer in the project's engine inspection scene.*
