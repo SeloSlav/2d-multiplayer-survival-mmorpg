@@ -4,6 +4,7 @@ import type { WornArmor } from '../wornArmor';
 import { getRangedItemPose } from '../../../utils/renderers/equippedItemRenderingUtils';
 import { paintBabushka, type BabushkaMotion, type Facing, type HeldItem } from './cutoutPuppets';
 import { asGearSprite, getPaintedItemArt, resolvePaintedGrip, resolveWristGrip } from './cutoutHeldGear';
+import { CUTOUT_PLAYER_GROUND_FRACTION } from './grassLayout';
 import heroUrl from './art/babushka.webp';
 import propsUrl from './art/hare-and-gear.webp';
 import armorUrl from './art/armor.webp';
@@ -136,7 +137,7 @@ export function drawCutoutPlayerFrame(pose: CutoutFramePose): HTMLCanvasElement 
   frame.imageSmoothingEnabled = true;
   paintBabushka(frame, art.hero, art.props, {
     x: canvas.width * 0.5,
-    y: canvas.height * (swim ? 0.79 : 0.895),
+    y: canvas.height * (swim ? 0.79 : CUTOUT_PLAYER_GROUND_FRACTION),
     scale: canvas.height / 118,
     facing: getFacing(pose.direction),
     time,

@@ -87,6 +87,8 @@ import {
   isSeaStack // ADDED SeaStack type guard import
 } from '../../utils/typeGuards';
 import { InterpolatedGrassData } from './grassInterpolationRuntime';
+import { CUTOUT_PLAYER_GROUND_OFFSET, grassRootY, isTallGrass, type GrassLayer } from '../presentation/world2d/grassLayout';
+import { isWebGpuWorldEnabled } from '../presentation/world3d/rendererRollout';
 import { COMPOUND_BUILDINGS, getBuildingWorldPosition, getMonumentBuildings } from '../../config/compoundBuildings'; // Import compound buildings config
 import { hasActiveStoneDestruction, checkStoneDestructionVisibility } from '../../utils/renderers/stoneRenderingUtils'; // Import stone destruction tracking
 import { hasActiveCoralDestruction, checkCoralDestructionVisibility } from '../../utils/renderers/livingCoralRenderingUtils'; // Import coral destruction tracking
@@ -222,7 +224,7 @@ export type YSortedEntityType =
   | { type: 'dropped_item'; entity: SpacetimeDBDroppedItem }
   | { type: 'projectile'; entity: SpacetimeDBProjectile }
   | { type: 'shelter'; entity: SpacetimeDBShelter }
-  | { type: 'grass'; entity: InterpolatedGrassData }
+  | { type: 'grass'; entity: InterpolatedGrassData; layer?: GrassLayer }
   | { type: 'planted_seed'; entity: SpacetimeDBPlantedSeed }
   | { type: 'rain_collector'; entity: SpacetimeDBRainCollector }
   | { type: 'broth_pot'; entity: SpacetimeDBBrothPot }
@@ -350,8 +352,6 @@ const isPlaceableInFogBounds = (
 const PLAYER_SORT_FEET_OFFSET_PX = 48;
 const getEntityY = (item: YSortedEntityType, timestamp: number): number => {
   const { entity, type } = item;
-  // Keep this in sync with grassRenderingUtils.ts render anchor math.
-  const GRASS_RENDER_Y_SORT_OFFSET = 5;
   switch (type) {
     case 'player':
       // Player Y position: use positionY (foot position) + 48 to get head/center
@@ -538,7 +538,7 @@ const getEntityY = (item: YSortedEntityType, timestamp: number): number => {
       }
     }
     case 'grass':
-      return entity.serverPosY;
+      return item.layer ? grassRootY(entity.serverPosY, item.layer) : entity.serverPosY;
     case 'projectile': {
       const startTime = Number(entity.startTime.microsSinceUnixEpoch / 1000n);
       const elapsedSeconds = Math.max(0, (timestamp - startTime) / 1000.0);
@@ -1068,8 +1068,8 @@ export class EntityFilteringRuntime {
         x = (entity as any).posX;
         y = (entity as any).posY;
       }
-      width = 48;
-      height = 48;
+      width = 120;
+      height = 140;
     } else if ((entity as any).posX !== undefined && (entity as any).seedType !== undefined) {
       // Handle planted seeds - check for seed-specific properties
       x = (entity as any).posX;
@@ -2239,8 +2239,8 @@ export class EntityFilteringRuntime {
     let index = 0;
     
     // Helper to add entity with pre-computed sort key
-    const addEntity = (type: YSortedEntityType['type'], entity: any) => {
-      const item = { type, entity } as YSortedEntityType;
+    const addEntity = (type: YSortedEntityType['type'], entity: any, layer?: GrassLayer) => {
+      const item = (layer ? { type, entity, layer } : { type, entity }) as YSortedEntityType;
       allEntities[index++] = {
         ...item,
         _ySortKey: getEntityY(item, stableTimestamp),
@@ -2304,7 +2304,15 @@ export class EntityFilteringRuntime {
     visibleLanterns.forEach(e => addEntity('lantern', e));
     visibleTurrets.forEach(e => addEntity('turret', e)); // ADDED: Turrets
     visibleHomesteadHearths.forEach(e => addEntity('homestead_hearth', e)); // ADDED: Homestead Hearths
-    visibleGrass.forEach(e => addEntity('grass', e));
+    const usePaintedGrassLayers = !isWebGpuWorldEnabled();
+    visibleGrass.forEach(grass => {
+      if (usePaintedGrassLayers && isTallGrass(grass.appearanceType.tag)) {
+        addEntity('grass', grass, 'rear');
+        addEntity('grass', grass, 'front');
+      } else {
+        addEntity('grass', grass);
+      }
+    });
     visiblePlantedSeeds.forEach(e => addEntity('planted_seed', e));
     visibleDroppedItems.forEach(e => addEntity('dropped_item', e));
     visibleHarvestableResources.forEach(e => addEntity('harvestable_resource', e));
@@ -2424,6 +2432,12 @@ export class EntityFilteringRuntime {
     const getPlayerOrSwimY = (item: YSortedEntityWithKey): number => {
       if (item.type === 'swimmingPlayerTopHalf') return (item as { yPosition: number }).yPosition;
       return getPlayerEffectiveY(item.entity as SpacetimeDBPlayer);
+    };
+    const grassPlayerDepth = (player: SpacetimeDBPlayer, grass: InterpolatedGrassData, layer?: GrassLayer) => {
+      const playerY = localPlayerPredictedPosition && player.identity?.toHexString() === localPlayerId
+        ? localPlayerPredictedPosition.y
+        : player.positionY;
+      return grassRootY(grass.serverPosY, layer) >= playerY + CUTOUT_PLAYER_GROUND_OFFSET ? 1 : -1;
     };
     
     allEntities.sort((a, b) => {
@@ -2705,16 +2719,22 @@ export class EntityFilteringRuntime {
       // NOTE: Broth pot vs campfire/fumarole check moved to ABSOLUTE FIRST CHECK at top of comparator
       // NOTE: Player vs fumarole check moved to ABSOLUTE SECOND CHECK at top of comparator
       
-      // Grass vs Tree: use relative Y so north grass is behind tree, south grass is in front.
-      // This prevents local conflicts with player-vs-grass and player-vs-tree near trunks.
+      if (usePaintedGrassLayers && a.type === 'grass' && b.type === 'player') {
+        return grassPlayerDepth(b.entity, a.entity, a.layer);
+      }
+      if (usePaintedGrassLayers && a.type === 'player' && b.type === 'grass') {
+        return -grassPlayerDepth(a.entity, b.entity, b.layer);
+      }
+
+      // Ground foliage sorts at its root beside the trunk.
       if (a.type === 'grass' && b.type === 'tree') {
-        const grassBaseY = Number((a.entity as any)?.serverPosY ?? 0) + 5;
+        const grassBaseY = grassRootY(a.entity.serverPosY, a.layer);
         const treeY = (b.entity as SpacetimeDBTree).posY;
         return grassBaseY >= treeY ? 1 : -1;
       }
       if (a.type === 'tree' && b.type === 'grass') {
         const treeY = (a.entity as SpacetimeDBTree).posY;
-        const grassBaseY = Number((b.entity as any)?.serverPosY ?? 0) + 5;
+        const grassBaseY = grassRootY(b.entity.serverPosY, b.layer);
         return grassBaseY >= treeY ? -1 : 1;
       }
 

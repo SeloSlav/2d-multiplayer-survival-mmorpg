@@ -2162,7 +2162,7 @@ pub fn seed_environment(ctx: &ReducerContext) -> Result<(), String> {
     }
     // Target ~12% of Grass/Forest tiles for dense "seas" of grass (scales with map size)
     // Increased from 8% to 12% to create massive contiguous grass regions
-    const GRASS_DENSITY_PERCENT: f32 = 0.12; // 12% of valid tiles - creates massive grass "seas"
+    const GRASS_DENSITY_PERCENT: f32 = 0.15;
     let target_grass_count = (grass_forest_tile_count as f32 * GRASS_DENSITY_PERCENT) as u32;
     let max_grass_attempts = target_grass_count * crate::grass::MAX_GRASS_SEEDING_ATTEMPTS_FACTOR;
 
@@ -4321,22 +4321,25 @@ pub fn seed_environment(ctx: &ReducerContext) -> Result<(), String> {
         let sway_offset_seed = rng.gen::<u32>();
         let sway_speed = rng.gen_range(0.5..2.0);
         
-        // Choose grass appearance type with weighted distribution
+        // Sample height at meadow scale so neighboring rows form stands separated by low grass.
+        let height_noise = fbm.get([pos_x as f64 / 310.0, pos_y as f64 / 310.0]);
+        let tall_start = if height_noise > 0.12 { 0.55 } else { 0.90 };
         let appearance_roll: f64 = rng.gen_range(0.0..1.0);
-        let appearance_type = if appearance_roll < 0.2 {
-            GrassAppearanceType::PatchA
-        } else if appearance_roll < 0.4 {
-            GrassAppearanceType::PatchB
-        } else if appearance_roll < 0.6 {
-            GrassAppearanceType::PatchC
-        } else if appearance_roll < 0.7 {
-            GrassAppearanceType::PatchD
-        } else if appearance_roll < 0.8 {
-            GrassAppearanceType::PatchE
-        } else if appearance_roll < 0.9 {
-            GrassAppearanceType::TallGrassA
-        } else {
+        let ground_roll = appearance_roll / tall_start;
+        let appearance_type = if appearance_roll >= (1.0 + tall_start) * 0.5 {
             GrassAppearanceType::TallGrassB
+        } else if appearance_roll >= tall_start {
+            GrassAppearanceType::TallGrassA
+        } else if ground_roll < 0.25 {
+            GrassAppearanceType::PatchA
+        } else if ground_roll < 0.50 {
+            GrassAppearanceType::PatchB
+        } else if ground_roll < 0.75 {
+            GrassAppearanceType::PatchC
+        } else if ground_roll < 0.875 {
+            GrassAppearanceType::PatchD
+        } else {
+            GrassAppearanceType::PatchE
         };
 
         let chunk_idx = calculate_chunk_index(pos_x, pos_y);

@@ -1,0 +1,20 @@
+import { gameConfig } from '../../../config/gameConfig';
+
+export type GrassLayer = 'rear' | 'front';
+
+const tallGrassTags = new Set([
+  'TallGrassA', 'TallGrassB', 'TallGrassTundraA', 'TallGrassTundraB',
+  'TallGrassAlpineA', 'TallGrassAlpineB', 'BeachGrassA',
+]);
+
+export function isTallGrass(tag: string): boolean {
+  return tallGrassTags.has(tag);
+}
+
+// The cutout's feet sit at 89.5% of its frame, which is centered on positionY.
+export const CUTOUT_PLAYER_GROUND_FRACTION = 0.895;
+export const CUTOUT_PLAYER_GROUND_OFFSET = gameConfig.playerSpriteHeight * (CUTOUT_PLAYER_GROUND_FRACTION - 0.5);
+
+export function grassRootY(y: number, layer?: GrassLayer): number {
+  return y + (layer === 'front' ? 58 : layer === 'rear' ? 17 : 5);
+}

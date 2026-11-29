@@ -39,6 +39,7 @@ import { applyStandardDropShadow } from './shadowUtils'; // Import new shadow ut
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { imageManager } from './imageManager'; // Import image manager
 import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+import { renderTreeUndergrowth } from '../../engine/presentation/world2d/paintedGrass';
 
 // Define constants for tree rendering
 const TARGET_TREE_WIDTH_PX = 480; // Target width on screen (base size for tallest tree - Sitka Spruce)
@@ -1278,6 +1279,12 @@ export function renderTree(
             onlyDrawShadow,    // Pass flag
             skipDrawingShadow: shouldSkipShadows  // Use computed shadow skip flag
         });
+        if (!onlyDrawShadow && !isFalling && tree.health > 0) {
+            const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree.treeType);
+            if (imageManager.isImageLoaded(imageSource)) {
+                renderTreeUndergrowth(ctx, tree.posX, tree.posY, tree.treeType.tag, targetWidth, tree.id);
+            }
+        }
     }
     
     // Restore context if transparency was applied

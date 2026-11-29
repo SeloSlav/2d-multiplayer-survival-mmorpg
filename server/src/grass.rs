@@ -171,30 +171,33 @@ pub struct GrassState {
 /// Query only chunks overlapping the cover radius, including across chunk edges.
 /// Read live state so cutting grass removes cover and regrowth restores it.
 pub(crate) fn is_position_in_tall_grass(ctx: &ReducerContext, x: f32, y: f32) -> bool {
+    living_tall_grass_near(ctx, x, y, TALL_GRASS_COVER_RADIUS).next().is_some()
+}
+
+pub(crate) fn living_tall_grass_near(
+    ctx: &ReducerContext,
+    x: f32,
+    y: f32,
+    radius: f32,
+) -> impl Iterator<Item = Grass> + '_ {
     use crate::environment::{calculate_chunk_index, WORLD_WIDTH_CHUNKS};
 
-    let min_chunk = calculate_chunk_index(x - TALL_GRASS_COVER_RADIUS, y - TALL_GRASS_COVER_RADIUS);
-    let max_chunk = calculate_chunk_index(x + TALL_GRASS_COVER_RADIUS, y + TALL_GRASS_COVER_RADIUS);
+    let min_chunk = calculate_chunk_index(x - radius, y - radius);
+    let max_chunk = calculate_chunk_index(x + radius, y + radius);
     let grass_table = ctx.db.grass();
     let states = ctx.db.grass_state();
 
-    for chunk_y in (min_chunk / WORLD_WIDTH_CHUNKS)..=(max_chunk / WORLD_WIDTH_CHUNKS) {
-        for chunk_x in (min_chunk % WORLD_WIDTH_CHUNKS)..=(max_chunk % WORLD_WIDTH_CHUNKS) {
-            let chunk_index = chunk_y * WORLD_WIDTH_CHUNKS + chunk_x;
-            for grass in grass_table.chunk_index().filter(chunk_index) {
-                if !grass.appearance_type.is_tall_grass() {
-                    continue;
-                }
-                let distance_sq = crate::utils::get_distance_squared(x, y, grass.pos_x, grass.pos_y);
-                if distance_sq <= TALL_GRASS_COVER_RADIUS * TALL_GRASS_COVER_RADIUS
-                    && states.grass_id().find(grass.id).is_some_and(|state| state.is_alive && state.health > 0)
-                {
-                    return true;
-                }
-            }
-        }
-    }
-    false
+    ((min_chunk / WORLD_WIDTH_CHUNKS)..=(max_chunk / WORLD_WIDTH_CHUNKS))
+        .flat_map(move |chunk_y| {
+            ((min_chunk % WORLD_WIDTH_CHUNKS)..=(max_chunk % WORLD_WIDTH_CHUNKS))
+                .map(move |chunk_x| chunk_y * WORLD_WIDTH_CHUNKS + chunk_x)
+        })
+        .flat_map(move |chunk_index| grass_table.chunk_index().filter(chunk_index))
+        .filter(move |grass| {
+            grass.appearance_type.is_tall_grass()
+                && crate::utils::get_distance_squared(x, y, grass.pos_x, grass.pos_y) <= radius * radius
+                && states.grass_id().find(grass.id).is_some_and(|state| state.is_alive && state.health > 0)
+        })
 }
 
 // --- GRASS RESPAWN: BATCH SCHEDULER ---

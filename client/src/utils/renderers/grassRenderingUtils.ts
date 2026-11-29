@@ -30,7 +30,8 @@ import tallGrassAlpineBTextureUrl from '../../assets/doodads/tall_grass_alpine_b
 
 // Beach grass — 8-frame horizontal strip (2048×256, 256×256 per frame)
 import animTallGrassBeachATextureUrl from '../../assets/doodads/anim_tall_grass_beach_a.png';
-import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+import type { GrassLayer } from '../../engine/presentation/world2d/grassLayout';
+import { paintedGrassSource, renderPaintedGrass, type GrassContact } from '../../engine/presentation/world2d/paintedGrass';
 
 // =============================================================================
 // GRASS RENDERING CONSTANTS
@@ -237,34 +238,6 @@ const grassAssetPaths: Record<string, string> = {
     [GrassAppearanceType.BeachGrassA.tag]: animTallGrassBeachATextureUrl,
 };
 
-const meadow = getPaintedScenerySource('MeadowGrassTuft');
-const forest = getPaintedScenerySource('ForestGrassTuft');
-const tundra = getPaintedScenerySource('TundraGrassTuft');
-const sedge = getPaintedScenerySource('BogSedgeTuft');
-const dune = getPaintedScenerySource('BeachDuneTuft');
-const paintedGrass: Record<string, string | undefined> = {
-    PatchA: forest,
-    PatchB: meadow,
-    PatchC: forest,
-    PatchD: sedge,
-    PatchE: meadow,
-    TallGrassA: meadow,
-    TallGrassB: sedge,
-    TundraPatchA: tundra,
-    TundraPatchB: sedge,
-    TundraPatchC: tundra,
-    TundraPatchD: sedge,
-    TallGrassTundraA: sedge,
-    TallGrassTundraB: meadow,
-    AlpinePatchA: tundra,
-    AlpinePatchB: sedge,
-    AlpinePatchC: tundra,
-    AlpinePatchD: sedge,
-    TallGrassAlpineA: sedge,
-    TallGrassAlpineB: tundra,
-    [GrassAppearanceType.BeachGrassA.tag]: dune,
-};
-
 const grassTargetWidths: Record<string, number> = {
     // Small dense grass patches - subtle background, won't compete with resources
     [GrassAppearanceType.PatchA.tag]: 128,      // Small rounded clump - subtle
@@ -300,7 +273,7 @@ const DEFAULT_GRASS_WIDTH = 72; // Default for any unmapped types
 
 // Preload all grass images
 for (const [tag, fallback] of Object.entries(grassAssetPaths)) {
-    imageManager.preloadImage(paintedGrass[tag] ?? fallback);
+    imageManager.preloadImage(paintedGrassSource(tag) ?? fallback);
 }
 
 // =============================================================================
@@ -354,14 +327,16 @@ export function renderGrass(
     _skipDrawingShadow?: boolean,
     lodLevel: LODLevel = 'near',
     chunkWeather?: ChunkWeatherMap,
-    grassAnimationEnabled: boolean = true
+    grassAnimationEnabled: boolean = true,
+    layer?: GrassLayer,
+    contacts?: readonly GrassContact[],
 ) {
     // Early exits
     if (grass.health <= 0 || onlyDrawShadow || lodLevel === 'cull') return;
 
     // Get image
     const tag = grass.appearanceType.tag;
-    const painted = paintedGrass[tag];
+    const painted = paintedGrassSource(tag);
     const imgSrc = painted ?? grassAssetPaths[tag];
     if (!imgSrc) return;
     
@@ -369,6 +344,7 @@ export function renderGrass(
     
     // Fallback for missing/loading images
     if (!img || !img.complete || img.naturalHeight === 0) {
+        if (layer === 'front') return;
         const alpha = lodLevel === 'far' ? 0.3 : 0.7;
         const size = lodLevel === 'far' ? 16 : 32;
         renderCyberpunkAssetPlaceholder(ctx, {
@@ -383,7 +359,16 @@ export function renderGrass(
         return;
     }
 
-    const isBeachGrassStrip = tag === BEACH_GRASS_TAG && !painted;
+    if (painted) {
+        const wind = grassAnimationEnabled && lodLevel !== 'far'
+            ? getWeatherSwayMultiplier(chunkWeather, grass.chunkIndex)
+            : 0;
+        const sway = Math.sin(nowMs * 0.002 * grass.swaySpeed + grass.swayOffsetSeed % 100 / 16) * wind * 2.4;
+        renderPaintedGrass(ctx, img, grass, nowMs, sway, layer, contacts);
+        return;
+    }
+
+    const isBeachGrassStrip = tag === BEACH_GRASS_TAG;
     const beachFrame =
         isBeachGrassStrip && grassAnimationEnabled
             ? beachGrassFrameIndex(nowMs, grass.swayOffsetSeed, chunkWeather, grass.chunkIndex)
@@ -419,10 +404,7 @@ export function renderGrass(
                 dh
             );
         } else {
-            const oldSmoothing = ctx.imageSmoothingEnabled;
-            if (painted) ctx.imageSmoothingEnabled = true;
             ctx.drawImage(img, dx, dy, dw, dh);
-            ctx.imageSmoothingEnabled = oldSmoothing;
         }
     };
 

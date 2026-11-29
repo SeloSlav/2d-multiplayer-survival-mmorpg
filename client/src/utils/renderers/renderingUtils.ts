@@ -61,7 +61,6 @@ import { gameConfig, JUMP_DURATION_MS, JUMP_HEIGHT_PX } from '../../config/gameC
 import { COMPOUND_BUILDINGS, isCompoundMonument } from '../../config/compoundBuildings';
 import { PROJECTILE_SOURCE_PLAYER } from '../../config/projectileConstants';
 import type { CompoundBuildingEntity, YSortedEntityType } from '../../engine/runtime/entityFilteringRuntime';
-import { InterpolatedGrassData } from '../../engine/runtime/grassInterpolationRuntime';
 
 // --- Entity renderers ---
 import { renderTree, renderTreeImpactEffects, renderTreeHitEffects } from './treeRenderingUtils';
@@ -119,6 +118,7 @@ import { renderHealthBarOverlay } from './healthBarOverlayUtils';
 import { renderSeaStackSingle } from './seaStackRenderingUtils';
 import { renderHearth } from './hearthRenderingUtils';
 import { renderGrass } from './grassRenderingUtils';
+import { pruneGrassMotion, type GrassContact } from '../../engine/presentation/world2d/paintedGrass';
 import { renderDroppedItem } from './droppedItemRenderingUtils';
 import { renderProjectile, buildProjectileCollisionCircles, type ProjectileCollisionCircle } from './projectileRenderingUtils';
 
@@ -665,7 +665,23 @@ export const renderYSortedEntities = ({
     southWallFoundationSet?: Set<string>;
   }> = [];
   const doorEntities: SpacetimeDBDoor[] = [];
+  const grassContacts: GrassContact[] = [];
+  pruneGrassMotion(nowMs);
   for (const { type, entity } of ySortedEntities) {
+    if (type === 'player' && !entity.isDead && !entity.isOnWater) {
+      const local = entity.identity.toHexString() === localPlayerId;
+      const jumpStart = Math.max(Number(entity.jumpStartTimeMs ?? 0), local ? localOptimisticJumpPressMs ?? 0 : 0);
+      if (nowMs - jumpStart >= JUMP_DURATION_MS || nowMs < jumpStart) {
+        grassContacts.push({
+          x: local ? localPlayerPosition?.x ?? entity.positionX : entity.positionX,
+          y: local ? localPlayerPosition?.y ?? entity.positionY : entity.positionY,
+          crouching: local ? localPlayerIsCrouching ?? entity.isCrouching : entity.isCrouching,
+        });
+      }
+    } else if (type === 'wild_animal' && !entity.isFlying
+        && entity.species.tag !== 'Bee' && entity.species.tag !== 'Jellyfish' && entity.species.tag !== 'SalmonShark') {
+      grassContacts.push({ x: entity.posX, y: entity.posY });
+    }
     if (type === 'lantern') {
       lanternEntities.push(entity);
       continue;
@@ -764,7 +780,8 @@ export const renderYSortedEntities = ({
   // First Pass: Render all Y-sorted entities including ALL walls
   // ALL walls now render in Pass 1 for correct Y-sorting with players/placeables/trees
   // South walls still render in Pass 6 (after ceiling tiles) so they appear on the exterior
-  ySortedEntities.forEach(({ type, entity }) => {
+  ySortedEntities.forEach(item => {
+      const { type, entity } = item;
       // Skip fog overlays and doors - they render in later passes
       // NOTE: wall_cell is no longer skipped entirely - only south walls (edge 2) are skipped
       if (type === 'fog_overlay' || type === 'door') {
@@ -1516,7 +1533,8 @@ export const renderYSortedEntities = ({
       } else if (type === 'grass') {
           // Grass rendered from Y-sorted entities - use 'near' LOD since it's already visibility filtered
           // Sway scales with chunk weather: Clear=minimal gentle sway, storms=dramatic
-          renderGrass(ctx, entity as InterpolatedGrassData, nowMs, cycleProgress, false, true, 'near', chunkWeather, grassAnimationEnabled);
+          renderGrass(ctx, entity, nowMs, cycleProgress, false, true, 'near', chunkWeather,
+            grassAnimationEnabled, item.layer, grassContacts);
       } else if (type === 'projectile') {
           const projectile = entity as SpacetimeDBProjectile;
           const thrownItem = projectile.sourceType === PROJECTILE_SOURCE_PLAYER && projectile.ammoDefId === projectile.itemDefId

@@ -22,6 +22,7 @@ use rand::Rng;
 use log;
 
 use crate::Player;
+use crate::grass::living_tall_grass_near;
 use crate::utils::get_distance_squared;
 
 // Table trait imports
@@ -32,7 +33,7 @@ use super::core::{
     is_player_in_chase_range, get_player_distance,
     execute_standard_patrol, wild_animal,
     set_flee_destination_away_from_threat,
-    update_animal_position,
+    is_position_in_shelter,
     // Flashlight hesitation system - apparitions slow down and won't escalate when in beam
     is_in_player_flashlight_beam, FLASHLIGHT_HESITATION_SPEED_MULTIPLIER,
 };
@@ -49,6 +50,10 @@ const STALK_RETREAT_RATE: f32 = 25.0; // How fast to back off
 const STALK_DURATION_MIN_MS: i64 = 1000; // Minimum stalking time before charge (1s - quick!)
 const STALK_DURATION_MAX_MS: i64 = 4000; // Maximum stalking time before charge (4s max)
 const CHARGE_DECISION_CHANCE: f32 = 0.50; // 50% chance per AI tick to decide to charge (very aggressive!)
+const AMBUSH_SEARCH_RADIUS: f32 = 160.0;
+const AMBUSH_MAX_PLAYER_DISTANCE: f32 = 540.0;
+const AMBUSH_TRIGGER_DISTANCE: f32 = 126.0;
+const AMBUSH_TIMEOUT_MS: i64 = 5500;
 
 impl AnimalBehavior for ShoreboundBehavior {
     fn get_stats(&self) -> AnimalStats {
@@ -111,11 +116,36 @@ impl AnimalBehavior for ShoreboundBehavior {
                     // Initialize stalking parameters
                     let dx = animal.pos_x - player.position_x;
                     let dy = animal.pos_y - player.position_y;
+                    let distance_sq = dx * dx + dy * dy;
                     animal.stalk_angle = dy.atan2(dx);
-                    animal.stalk_distance = (dx * dx + dy * dy).sqrt().clamp(STALK_MIN_DISTANCE, STALK_MAX_DISTANCE);
+                    animal.stalk_distance = distance_sq.sqrt().clamp(STALK_MIN_DISTANCE, STALK_MAX_DISTANCE);
                     
-                    // Emit growl sound
-                    emit_species_sound(ctx, animal, player.identity, "chase_start");
+                    // Save a nearby stand on the approach to the player as the stalking destination.
+                    let cover = if player.is_inside_building
+                        || is_in_player_flashlight_beam(player, animal.pos_x, animal.pos_y)
+                    {
+                        None
+                    } else {
+                        living_tall_grass_near(ctx, animal.pos_x, animal.pos_y, AMBUSH_SEARCH_RADIUS)
+                            .filter(|grass| {
+                                let distance = get_distance_squared(grass.pos_x, grass.pos_y, player.position_x, player.position_y);
+                                distance <= distance_sq.min(AMBUSH_MAX_PLAYER_DISTANCE.powi(2))
+                                    && distance >= AMBUSH_TRIGGER_DISTANCE.powi(2)
+                                    && !is_position_in_shelter(ctx, grass.pos_x, grass.pos_y)
+                            })
+                            .min_by(|a, b| {
+                                get_distance_squared(animal.pos_x, animal.pos_y, a.pos_x, a.pos_y)
+                                    .total_cmp(&get_distance_squared(animal.pos_x, animal.pos_y, b.pos_x, b.pos_y))
+                            })
+                    };
+                    if let Some(grass) = cover {
+                        animal.investigation_x = Some(grass.pos_x);
+                        animal.investigation_y = Some(grass.pos_y);
+                    } else {
+                        animal.investigation_x = None;
+                        animal.investigation_y = None;
+                        emit_species_sound(ctx, animal, player.identity, "chase_start");
+                    }
                     
                     log::debug!("Shorebound {} begins stalking player {}", animal.id, player.identity);
                 }
@@ -135,6 +165,8 @@ impl AnimalBehavior for ShoreboundBehavior {
                         // If player is sheltered, maintain standoff distance and just circle
                         // Shorebound doesn't attack structures, so just wait outside
                         if target_player.is_inside_building {
+                            animal.investigation_x = None;
+                            animal.investigation_y = None;
                             // Keep circling at standoff distance, don't charge
                             animal.stalk_distance = animal.stalk_distance.max(SHELTER_STANDOFF_DISTANCE);
                             return Ok(()); // Stay in stalking state, don't charge
@@ -148,6 +180,26 @@ impl AnimalBehavior for ShoreboundBehavior {
                             log::debug!("Shorebound {} hesitates - caught in flashlight beam", animal.id);
                             return Ok(());
                         }
+
+                        let stalk_duration_ms = (current_time.to_micros_since_unix_epoch() -
+                            animal.state_change_time.to_micros_since_unix_epoch()) / 1000;
+
+                        if let Some((x, y)) = animal.investigation_x.zip(animal.investigation_y) {
+                            let cover_intact = living_tall_grass_near(ctx, x, y, 1.0).next().is_some();
+                            let in_cover = get_distance_squared(animal.pos_x, animal.pos_y, x, y) <= 18.0 * 18.0;
+                            if cover_intact && in_cover && distance <= AMBUSH_TRIGGER_DISTANCE {
+                                animal.investigation_x = None;
+                                animal.investigation_y = None;
+                                transition_to_state(animal, AnimalState::Chasing, current_time, Some(target_id), "ambush from tall grass");
+                                emit_species_sound(ctx, animal, target_id, "alert_to_chase");
+                                return Ok(());
+                            }
+                            if cover_intact && distance > stats.attack_range * 1.2 && stalk_duration_ms < AMBUSH_TIMEOUT_MS {
+                                return Ok(());
+                            }
+                            animal.investigation_x = None;
+                            animal.investigation_y = None;
+                        }
                         
                         // AGGRESSIVE: If already in attack range during stalking, immediately charge!
                         if distance <= stats.attack_range * 1.2 {
@@ -156,10 +208,6 @@ impl AnimalBehavior for ShoreboundBehavior {
                             log::debug!("Shorebound {} in attack range - charging!", animal.id);
                             return Ok(());
                         }
-                        
-                        // Calculate time spent stalking
-                        let stalk_duration_ms = (current_time.to_micros_since_unix_epoch() -
-                            animal.state_change_time.to_micros_since_unix_epoch()) / 1000;
                         
                         // Decide whether to charge - AGGRESSIVE: Lower threshold, higher chance
                         let should_charge = stalk_duration_ms > STALK_DURATION_MIN_MS && 
@@ -259,6 +307,13 @@ impl AnimalBehavior for ShoreboundBehavior {
                     // FLASHLIGHT HESITATION: Check if in flashlight beam for speed reduction
                     let in_flashlight_beam = is_in_player_flashlight_beam(&target_player, animal.pos_x, animal.pos_y);
                     let speed_multiplier = if in_flashlight_beam { FLASHLIGHT_HESITATION_SPEED_MULTIPLIER } else { 1.0 };
+
+                    if !target_player.is_inside_building && !in_flashlight_beam {
+                        if let Some((x, y)) = animal.investigation_x.zip(animal.investigation_y) {
+                            move_towards_target(ctx, animal, x, y, stats.movement_speed, dt);
+                            return;
+                        }
+                    }
                     
                     // Update orbit angle (slower when hesitating in beam)
                     animal.stalk_angle += STALK_ORBIT_SPEED * dt * speed_multiplier;
