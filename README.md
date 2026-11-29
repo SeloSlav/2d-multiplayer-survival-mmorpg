@@ -28,8 +28,9 @@ The source code is open for you to study, run locally, fork, and use as the foun
 
 *Babushka on a woodland trail with the painted hunting bow equipped and her inventory open. Captured in the 2D renderer with staged gameplay data.*
 
-Painted 2D is the default. In the game menu, open **Visual Cortex Module** and select **Painted 2D** or **WebGPU 3D** under **World renderer**. Changing renderers reloads the game.
+Painted 2D is the default. In the game menu, open **Visual Cortex Module** and select **Painted 2D** or **WebGPU 3D** under **World renderer**. The view switches during play without reloading the page or leaving the session.
 Your selection is saved in this browser, so it applies when you reopen the game at the same address.
+If WebGPU 3D fails to start, the game continues in Painted 2D. Select **Painted 2D** to save it for future visits.
 
 You can also select a renderer for a single tab from the address bar.
 

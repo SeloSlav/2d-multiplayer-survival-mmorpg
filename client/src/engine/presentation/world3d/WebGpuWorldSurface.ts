@@ -13,17 +13,21 @@ export class WebGpuWorldSurface {
     this.worldCanvas = document.createElement('canvas');
     this.worldCanvas.dataset.worldPresentation = 'webgpu';
     this.worldCanvas.setAttribute('aria-hidden', 'true');
-    Object.assign(this.worldCanvas.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none', zIndex: '0' });
+    Object.assign(this.worldCanvas.style, { position: 'absolute', left: '0', top: '0', pointerEvents: 'none', zIndex: '0', visibility: 'hidden' });
     this.originalZIndex = canvas.style.zIndex;
     canvas.style.zIndex = '1';
     canvas.parentNode?.insertBefore(this.worldCanvas, canvas);
     this.renderer = new WebGpuWorldRenderer(this.worldCanvas, onStatus);
   }
 
-  render(frame: World3dFrame): void {
+  render(frame: World3dFrame): boolean {
     // Existing visual settings still control the world without changing their UI.
     this.worldCanvas.style.filter = this.canvas.style.filter;
-    this.renderer.render(frame);
+    const presented = this.renderer.render(frame);
+    if (presented && this.worldCanvas.style.visibility === 'hidden') {
+      this.worldCanvas.style.visibility = '';
+    }
+    return presented;
   }
 
   dispose(): Promise<void> {

@@ -634,7 +634,7 @@ import { AnimalRig, AUTHORED_ANIMAL_SPECIES } from '../client/src/engine/present
 import { WebGpuWorldRenderer } from '../client/src/engine/presentation/world3d/WebGpuWorldRenderer.ts';
 import { WebGpuWorldSurface } from '../client/src/engine/presentation/world3d/WebGpuWorldSurface.ts';
 import { StaticWorldBatches } from '../client/src/engine/presentation/world3d/StaticWorldBatches.ts';
-import { resolveWorldRenderer } from '../client/src/engine/presentation/world3d/rendererRollout.ts';
+import { getWorldRenderer, resolveWorldRenderer, selectWorldRenderer, subscribeWorldRenderer } from '../client/src/engine/presentation/world3d/rendererRollout.ts';
 import { GameCanvasPointerRuntime } from '../client/src/engine/runtime/gameCanvasPointerRuntime.ts';
 import { groundOffset, groundPosition, insideShelter } from '../client/src/engine/presentation/world3d/groundAnchor.ts';
 import { getTreeCollisionOffset, getBarrelCollisionOffset, SHELTER_DIMS } from '../client/src/config/entityGroundGeometry.ts';
@@ -2098,6 +2098,40 @@ test('static instancing preserves transforms through growth and removes stale in
   scene.children.forEach(batch => { assert.equal(batch.count, 0); assert.equal(batch.visible, false); });
   batches.dispose();
   kit.dispose();
+});
+
+test('switching the renderer updates subscribers and storage in the current document', () => {
+  const windowDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'window');
+  const preferenceKey = 'broth:world-renderer-preference';
+  const session = new Map([['broth:world-presentation-choice-v2', 'legacy']]);
+  const preferences = new Map();
+  const location = { href: 'http://localhost/?worldRenderer=legacy&example=keep#settings' };
+  const historyState = { example: 'state' };
+  const calls = [];
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: {
+    location,
+    localStorage: { setItem: (key, value) => preferences.set(key, value) },
+    sessionStorage: { removeItem: key => session.delete(key) },
+    history: { state: historyState, replaceState(state, _, url) {
+      assert.equal(state, historyState);
+      location.href = url.href;
+    } },
+  } });
+  const unsubscribe = subscribeWorldRenderer(() => calls.push(getWorldRenderer()));
+  try {
+    assert.equal(getWorldRenderer(), 'legacy');
+    selectWorldRenderer('webgpu');
+    assert.equal(location.href, 'http://localhost/?example=keep#settings');
+    assert.equal(preferences.get(preferenceKey), 'webgpu');
+    assert.equal(session.size, 0);
+    selectWorldRenderer('webgpu');
+    selectWorldRenderer('legacy');
+    assert.equal(preferences.get(preferenceKey), 'legacy');
+    assert.deepEqual(calls, ['webgpu', 'legacy']);
+  } finally {
+    unsubscribe();
+    if (windowDescriptor) Object.defineProperty(globalThis, 'window', windowDescriptor); else delete globalThis.window;
+  }
 });
 
 test('unavailable WebGPU fails visibly without attempting Canvas2D or WebGL', async () => {

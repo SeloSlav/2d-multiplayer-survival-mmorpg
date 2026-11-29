@@ -1,7 +1,8 @@
 import React, { useRef, useState, useEffect, useCallback } from 'react';
 import { PopulatedItem } from './InventoryUI'; // Assuming type is exported from InventoryUI
 import { DragSourceSlotInfo, DraggedItemInfo } from '../types/dragDropTypes'; // Correct import path
-import { itemIcons, getItemIcon, isBurntItem, isSpoiledItem } from '../utils/itemIconUtils';
+import { getItemIcon, isBurntItem, isSpoiledItem } from '../utils/itemIconUtils';
+import { useWorldRenderer } from '../engine/react/useWorldRenderer';
 import styles from './DraggableItem.module.css'; // We'll create this CSS file
 
 interface DraggableItemProps {
@@ -29,6 +30,7 @@ const DraggableItem: React.FC<DraggableItemProps> = ({
   onClick,
   cooldownOverlay
 }) => {
+  useWorldRenderer();
   const itemRef = useRef<HTMLDivElement>(null);
   const ghostRef = useRef<HTMLDivElement | null>(null);
   const currentSplitQuantity = useRef<number | null>(null); // Ref to hold split qty for ghost

@@ -88,7 +88,6 @@ import {
 } from '../../utils/typeGuards';
 import { InterpolatedGrassData } from './grassInterpolationRuntime';
 import { CUTOUT_PLAYER_GROUND_OFFSET, GRASS_LAYERS, grassRootY, isTallGrass, type GrassLayer } from '../presentation/world2d/grassLayout';
-import { isWebGpuWorldEnabled } from '../presentation/world3d/rendererRollout';
 import { COMPOUND_BUILDINGS, getBuildingWorldPosition, getMonumentBuildings } from '../../config/compoundBuildings'; // Import compound buildings config
 import { hasActiveStoneDestruction, checkStoneDestructionVisibility } from '../../utils/renderers/stoneRenderingUtils'; // Import stone destruction tracking
 import { hasActiveCoralDestruction, checkCoralDestructionVisibility } from '../../utils/renderers/livingCoralRenderingUtils'; // Import coral destruction tracking
@@ -943,7 +942,8 @@ export class EntityFilteringRuntime {
   // StormPile removed - storms now spawn HarvestableResources and DroppedItems directly
   livingCorals?: Map<string, SpacetimeDBLivingCoral>, // Living corals (uses combat system)
   seaTransitionTileLookup?: Map<string, boolean>, // Shore transition tiles (Beach/Sea, Beach/HotSpringWater, Asphalt/Sea): player renders full sprite, no swimming split
-  waterTileLookup?: Map<string, boolean> // Fast local tile water detection for immediate land/sea sprite transitions
+  waterTileLookup?: Map<string, boolean>, // Fast local tile water detection for immediate land/sea sprite transitions
+  usePaintedGrassLayers = true,
 ): EntityFilteringResult {
   // Increment frame counter for throttling
   this.frameCounter++;
@@ -1962,6 +1962,7 @@ export class EntityFilteringRuntime {
     entities: [] as YSortedEntityWithKey[],
     swimmingPlayersForBottomHalf: [] as SpacetimeDBPlayer[],
     lastLocalPlayerTileKey: '' as string,
+    usedPaintedGrassLayers: usePaintedGrassLayers,
     lastUpdateFrame: -1,
     lastEntityCounts: {} as Record<string, number>,
     lastDroppedItemsSignature: '' as string,
@@ -2149,7 +2150,8 @@ export class EntityFilteringRuntime {
     
     // Check if we need to resort
     // PERFORMANCE: Resort every 8 frames (~7.5/sec) - balances smoothness vs cost. Increase to 4 for more responsive.
-    const needsResort = ySortedCache.isDirty || 
+    const needsResort = ySortedCache.isDirty ||
+                       ySortedCache.usedPaintedGrassLayers !== usePaintedGrassLayers ||
                        (frameCounter - ySortedCache.lastUpdateFrame) > 8 || // Force resort every 8 frames
                        hasEntityCountChanged(currentEntityCounts) ||
                        droppedItemsChanged || // Keep dropped-item create/delete/replacement visually immediate
@@ -2305,7 +2307,6 @@ export class EntityFilteringRuntime {
     visibleLanterns.forEach(e => addEntity('lantern', e));
     visibleTurrets.forEach(e => addEntity('turret', e)); // ADDED: Turrets
     visibleHomesteadHearths.forEach(e => addEntity('homestead_hearth', e)); // ADDED: Homestead Hearths
-    const usePaintedGrassLayers = !isWebGpuWorldEnabled();
     visibleGrass.forEach(grass => {
       if (usePaintedGrassLayers && isTallGrass(grass.appearanceType.tag)) {
         for (const layer of GRASS_LAYERS) addEntity('grass', grass, layer);
@@ -3138,6 +3139,7 @@ export class EntityFilteringRuntime {
     ySortedCache.entities = allEntities;
     ySortedCache.swimmingPlayersForBottomHalf = swimmingPlayersForBottomHalf;
     ySortedCache.lastLocalPlayerTileKey = localPlayerTileKey;
+    ySortedCache.usedPaintedGrassLayers = usePaintedGrassLayers;
     ySortedCache.lastUpdateFrame = frameCounter;
     ySortedCache.lastEntityCounts = currentEntityCounts;
     ySortedCache.lastDroppedItemsSignature = droppedItemsSignature;
@@ -3156,7 +3158,7 @@ export class EntityFilteringRuntime {
     [visiblePlayers, visibleTrees, visibleStones, visibleRuneStones, visibleCairns, visibleWoodenStorageBoxes, 
     visiblePlayerCorpses, visibleStashes, 
     visibleCampfires, visibleFurnaces, visibleLanterns, visibleDroppedItems,
-    visibleProjectiles, visibleGrass,
+    visibleProjectiles, visibleGrass, usePaintedGrassLayers,
     visibleShelters,
     visiblePlantedSeeds,
     visibleRainCollectors,

@@ -4,7 +4,7 @@ import { renderGameCanvasFrame } from '../frame/renderGameCanvasFrame';
 import { WebGpuWorldSurface } from '../presentation/world3d/WebGpuWorldSurface';
 import { combatCameraOffset } from '../presentation/world3d/combatCamera';
 import { evaluateGameCanvasPlacement } from '../placement/gameCanvasPlacement';
-import { isWebGpuWorldEnabled } from '../presentation/world3d/rendererRollout';
+import { isWebGpuWorldEnabled, subscribeWorldRenderer } from '../presentation/world3d/rendererRollout';
 import { renderGameCanvasUiFrame } from '../frame/renderGameCanvasUiFrame';
 import type { PresentationStatus } from '../presentation/world3d/visualContract';
 import type { DbConnection } from '../../generated';
@@ -614,11 +614,9 @@ export class GameCanvasRuntimeHost {
       }
     },
     processInputs: () => {
-      if (this.webGpuPresentationOptions?.enabled && !this.worldPresentationReady) return;
       this.frameBindings?.processInputsAndActions();
     },
     stepSimulation: (dtMs: number) => {
-      if (this.webGpuPresentationOptions?.enabled && !this.worldPresentationReady) return;
       this.frameBindings?.stepPredictedMovement?.(dtMs);
     },
     renderFrame: (renderAlpha: number) => {
@@ -636,12 +634,15 @@ export class GameCanvasRuntimeHost {
   }
 
   configureRenderContextFromSnapshots(config: GameCanvasRenderRuntimeConfig): void {
-    this.configureWebGpuPresentation({ enabled: isWebGpuWorldEnabled(), canvasRef: config.gameCanvasRef,
+    this.configureWebGpuPresentation({ canvasRef: config.gameCanvasRef,
       localPlayerId: config.localPlayerId, shadows: config.allShadowsEnabled,
       getDodgeRoll: config.getCurrentDodgeRollVisualNow,
       onStatus: (status) => {
         config.gameCanvasRef.current?.dispatchEvent(new CustomEvent('world-presentation-status', { detail: status }));
-        if (status.phase === 'error') this.ambientEffectsSnapshot?.showError(status.message);
+        if (status.phase === 'error') {
+          config.onWebGpuError?.();
+          this.ambientEffectsSnapshot?.showError(`${status.message} Using Painted 2D.`);
+        }
       },
     });
     const renderContext = assembleGameCanvasRenderContext({
@@ -1124,6 +1125,7 @@ export class GameCanvasRuntimeHost {
       options.livingCorals,
       options.seaTransitionTileLookup,
       options.waterTileLookup,
+      !this.webGpuFramePresented,
     );
 
     const { overlayRgba, maskCanvasRef, redrawMask } = this.configureDayNightCycleRuntime({
@@ -1505,13 +1507,20 @@ export class GameCanvasRuntimeHost {
 
   mount(): void {
     retainAnimationCycleLoop();
+    this.unsubscribeWorldRenderer = subscribeWorldRenderer(() => {
+      if (!isWebGpuWorldEnabled()) {
+        this.stopWebGpuPresentation();
+        this.webGpuPresentationFailed = false;
+      }
+    });
     runtimeEngine.setFramePipeline(this.framePipeline);
   }
 
   unmount(): void {
-    void this.worldPresentation?.dispose();
-    this.worldPresentation = null;
-    this.worldPresentationReady = false;
+    this.unsubscribeWorldRenderer?.();
+    this.unsubscribeWorldRenderer = null;
+    this.stopWebGpuPresentation();
+    this.webGpuPresentationFailed = false;
     this.stopAmbientEffectsRuntimeServices();
     this.stopParticleRuntimeServices();
     this.stopPointerRuntimeServices();
@@ -1537,24 +1546,27 @@ export class GameCanvasRuntimeHost {
       this.recordCameraProfilerSample(this.frameBindings);
     }
 
-    if (this.webGpuPresentationOptions?.enabled) {
+    if (isWebGpuWorldEnabled() && !this.webGpuPresentationFailed && this.webGpuPresentationOptions) {
       const frameGapMs = this.lastPresentationFrameStart ? frameStartMs - this.lastPresentationFrameStart : 0;
       this.lastPresentationFrameStart = frameStartMs;
       const options = this.webGpuPresentationOptions;
       const canvas = options.canvasRef.current;
       if (!canvas || !this.sceneSnapshot || !this.frameBindings) return;
       if (!this.worldPresentation || this.worldPresentation.canvas !== canvas) {
-        void this.worldPresentation?.dispose();
-        this.worldPresentationReady = false;
+        this.stopWebGpuPresentation();
         this.worldPresentation = new WebGpuWorldSurface(canvas, (status) => {
-          this.worldPresentationReady = status.phase === 'ready';
+          if (status.phase === 'error') {
+            this.webGpuPresentationFailed = true;
+            this.webGpuFramePresented = false;
+          }
           this.webGpuPresentationOptions?.onStatus(status);
         });
       }
+      const surface = this.worldPresentation;
       const refs = this.controllerRefsState;
       const damageRefs=this.renderContext as {shakeOffsetXRef?:{current:number};shakeOffsetYRef?:{current:number}};
       const presentationCamera=combatCameraOffset(refs.cameraOffsetRef.current,damageRefs.shakeOffsetXRef?.current??0,damageRefs.shakeOffsetYRef?.current??0);
-      this.worldPresentation.render({
+      const presented = surface.render({
         width: this.frameBindings.canvasWidth,
         height: this.frameBindings.canvasHeight,
         cameraOffset: presentationCamera,
@@ -1572,12 +1584,16 @@ export class GameCanvasRuntimeHost {
         placement: evaluateGameCanvasPlacement(this.renderContext),
         getRemotePlayerPosition: (player) => remotePlayerInterpolationRuntime.updateAndGetSmoothedPosition(player as SpacetimeDBPlayer, options.localPlayerId),
       });
-      renderGameCanvasUiFrame(this.renderContext, {frameStartMs, frameGapMs, world:this.worldPresentation.renderer.lastProfile, cameraOffset:presentationCamera, interactionHighlight:this.worldPresentation.renderer.interactionHighlight,
-        occludes:(x,y)=>this.worldPresentation!.renderer.shelterVisibility.occludes(x,y)});
-      this.checkRenderPerformance(frameStartMs);
-      return;
+      if (presented) {
+        this.webGpuFramePresented = true;
+        renderGameCanvasUiFrame(this.renderContext, {frameStartMs, frameGapMs, world:surface.renderer.lastProfile, cameraOffset:presentationCamera, interactionHighlight:surface.renderer.interactionHighlight,
+          occludes:(x,y)=>surface.renderer.shelterVisibility.occludes(x,y)});
+        this.checkRenderPerformance(frameStartMs);
+        return;
+      }
     }
 
+    if (this.webGpuPresentationFailed) this.stopWebGpuPresentation();
     renderGameCanvasFrame({
       ...this.renderContext,
       renderAlpha,
@@ -1585,16 +1601,24 @@ export class GameCanvasRuntimeHost {
   }
 
   private worldPresentation: WebGpuWorldSurface | null = null;
+  private unsubscribeWorldRenderer: (() => void) | null = null;
   private lastPresentationFrameStart = 0;
-  private worldPresentationReady = false;
+  private webGpuFramePresented = false;
+  private webGpuPresentationFailed = false;
   private webGpuPresentationOptions: {
-    enabled: boolean;
     canvasRef: MutableRef<HTMLCanvasElement | null>;
     localPlayerId?: string;
     shadows: boolean;
     onStatus: (status: PresentationStatus) => void;
     getDodgeRoll?: () => { progress: number };
   } | null = null;
+
+  private stopWebGpuPresentation(): void {
+    void this.worldPresentation?.dispose();
+    this.worldPresentation = null;
+    this.webGpuFramePresented = false;
+    this.lastPresentationFrameStart = 0;
+  }
 
   configureWebGpuPresentation(options: NonNullable<GameCanvasRuntimeHost['webGpuPresentationOptions']>): void {
     this.webGpuPresentationOptions = options;

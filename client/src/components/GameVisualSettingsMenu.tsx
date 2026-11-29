@@ -5,7 +5,8 @@ import { faTree, faCloudRain, faHeartPulse, faLeaf, faUsers, faGears } from '@fo
 import { useSettings } from '../contexts/SettingsContext';
 import type { FixedSimulationMode } from '../contexts/SettingsContext';
 import { ADVANCED_VISUAL_DEFAULTS, PERFORMANCE_VISUAL_DEFAULTS } from '../constants/visualSettingsPresets';
-import { isWebGpuWorldEnabled, selectWorldRenderer, type WorldRenderer } from '../engine/presentation/world3d/rendererRollout';
+import { selectWorldRenderer, type WorldRenderer } from '../engine/presentation/world3d/rendererRollout';
+import { useWorldRenderer } from '../engine/react/useWorldRenderer';
 
 const RENDERER_OPTIONS: { value: WorldRenderer; label: string }[] = [
     { value: 'legacy', label: 'Painted 2D' },
@@ -121,7 +122,7 @@ const GameVisualSettingsMenu: React.FC<GameVisualSettingsMenuProps> = ({
         displayRefreshRateHz,
         fixedSimulationEnabled,
     } = useSettings();
-    const activeRenderer = isWebGpuWorldEnabled() ? 'webgpu' : 'legacy';
+    const activeRenderer = useWorldRenderer();
 
     const activeVisualPreset = useMemo(
         () =>
@@ -348,7 +349,7 @@ const GameVisualSettingsMenu: React.FC<GameVisualSettingsMenuProps> = ({
                         </div>
                         <p id="world-renderer-help" style={{ margin: '10px 0 0', fontFamily: '"Segoe UI", system-ui, sans-serif',
                             fontSize: '14px', lineHeight: 1.45, color: '#c4e8df' }}>
-                            Switching renderer reloads the game. WebGPU 3D requires browser and device support.
+                            Switch during play. Your choice is saved in this browser. WebGPU 3D requires browser and device support.
                         </p>
                     </section>
 

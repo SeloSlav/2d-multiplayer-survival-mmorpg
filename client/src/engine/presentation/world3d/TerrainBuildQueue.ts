@@ -15,7 +15,7 @@ export class TerrainBuildQueue {
       if (this.next) {const next=this.next;this.next=null;this.start(next);}
       else this.complete(event.data.result,finished.tiles,finished.reason);
     }) as EventListener);
-    worker.addEventListener('error',(()=>{if(!this.disposed)this.error('Terrain worker failed. Reload to reconnect.');}) as EventListener);
+    worker.addEventListener('error',(()=>{if(!this.disposed)this.error('The WebGPU terrain worker failed.');}) as EventListener);
   }
   request(tiles:TerrainTile[],reason:string):void {
     if(this.disposed)return;

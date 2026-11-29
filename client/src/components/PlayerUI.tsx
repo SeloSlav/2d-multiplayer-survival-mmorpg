@@ -16,6 +16,7 @@ import { InteractionTarget } from '../hooks/useInteractionManager';
 import { NotificationItem } from '../types/notifications';
 import ItemAcquisitionNotificationUI from './ItemAcquisitionNotificationUI';
 import ActiveCraftingQueueUI from './ActiveCraftingQueueUI';
+import { useWorldRenderer } from '../engine/react/useWorldRenderer';
 import CyberpunkKnockedOutScreen from './CyberpunkKnockedOutScreen';
 import CraftingScreen from './CraftingScreen';
 import BoneCarvingPanel from './BoneCarvingPanel';
@@ -127,6 +128,8 @@ const PlayerUI: React.FC<PlayerUIProps> = ({
     onPauseBackgroundMusic,
     onResumeBackgroundMusic,
 }) => {
+    // Refresh the open item panels when their icon art changes.
+    useWorldRenderer();
     const [localPlayer, setLocalPlayer] = useState<Player | null>(null);
     const [lowNeedThreshold, setLowNeedThreshold] = useState<number>(20.0);
     

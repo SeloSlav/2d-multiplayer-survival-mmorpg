@@ -297,7 +297,7 @@ export class WebGpuWorldRenderer {
         (build, tiles, reason) => { if (!this.disposed) this.readyTerrain = {build, tiles, reason}; },
         message => this.fail(message));
       void device.lost.then((info) => {
-        if (!this.disposed) this.fail(`The WebGPU device was lost (${info.reason}). Reload to reconnect.`);
+        if (!this.disposed) this.fail(`The WebGPU device was lost (${info.reason}).`);
       });
       this.canvas.dataset.renderer = 'three-webgpu';
       this.onStatus({ phase: 'ready', message: 'WebGPU ready' });
@@ -315,10 +315,10 @@ export class WebGpuWorldRenderer {
     this.onStatus({ phase: 'error', message });
   }
 
-  render(frame: World3dFrame): void {
+  render(frame: World3dFrame): boolean {
     this.lastProfile = null;
-    if (this.disposed || this.failed) return;
-    if (!this.renderer) { void this.initialize(); return; }
+    if (this.disposed || this.failed) return false;
+    if (!this.renderer) { void this.initialize(); return false; }
     const start = performance.now();
     const prototypesBefore = this.prototypes.size;
     this.frameNewVisuals = 0;
@@ -333,7 +333,7 @@ export class WebGpuWorldRenderer {
     const cameraEnd = performance.now();
     const terrainReason = this.updateTerrain(frame);
     const terrainEnd = performance.now();
-    if (!this.terrainMaterials.ready) return;
+    if (!this.terrainMaterials.ready) return false;
     const local = [...rows(frame.tables.players)].find(([id, row]) => (identity(row.identity) || id) === frame.localPlayerId)?.[1];
     this.diving = Boolean(local?.isSnorkeling);
     this.terrainMaterials.setDiving(this.diving);
@@ -486,6 +486,7 @@ export class WebGpuWorldRenderer {
       this.renderer.render(this.scene, this.camera);
     } catch (error) { this.fail(error instanceof Error ? error.message : String(error)); }
     finally { restorePrepared(); }
+    if (this.failed) return false;
     const end = performance.now();
     this.frameCount++;
     this.lastProfile = {frame:this.frameCount, startMs:start, cpuMs:end-start, cameraMs:cameraEnd-start, terrainMs:terrainEnd-cameraEnd,
@@ -515,6 +516,7 @@ export class WebGpuWorldRenderer {
         unfinished: [...this.unfinished].sort(), resolution: [this.canvas.width, this.canvas.height] });
     }
     this.profileWindow.push(this.lastProfile); if (this.profileWindow.length>300)this.profileWindow.shift();
+    return true;
   }
 
   private configureCamera(frame: World3dFrame): void {

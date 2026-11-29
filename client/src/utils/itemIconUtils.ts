@@ -1,7 +1,7 @@
 // client/src/utils/itemIconUtils.ts
 
 import { paintedInventoryIcons } from '../engine/presentation/world2d/paintedInventoryIcons';
-import { isWebGpuWorldEnabled } from '../engine/presentation/world3d/rendererRollout';
+import { isWebGpuWorldEnabled, subscribeWorldRenderer } from '../engine/presentation/world3d/rendererRollout';
 
 // Import default/error icon
 import errorIcon from '../assets/items/error.png';
@@ -1283,9 +1283,11 @@ export type ItemIconContext = 'crafting' | 'dropped';
 // Inventory and crafting use the art for the active renderer. Canvas sprite
 // consumers retain the original padded icon coordinates for their fallback poses.
 export const worldItemIcons = iconMap;
-export const itemIcons = typeof window !== 'undefined' && !isWebGpuWorldEnabled()
-    ? { ...iconMap, ...paintedInventoryIcons }
-    : iconMap;
+const paintedItemIcons = { ...iconMap, ...paintedInventoryIcons };
+export let itemIcons = typeof window !== 'undefined' && !isWebGpuWorldEnabled() ? paintedItemIcons : iconMap;
+subscribeWorldRenderer(() => {
+    itemIcons = isWebGpuWorldEnabled() ? iconMap : paintedItemIcons;
+});
 
 export function getItemIcon(assetName: string | undefined | null, context?: ItemIconContext): string {
     if (!assetName) {

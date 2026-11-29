@@ -7,7 +7,7 @@
  * boundary, but it still assembles a large amount of canvas-specific runtime input.
  */
 
-import React, { useEffect, useRef, useMemo } from 'react';
+import React, { useEffect, useRef, useMemo, useState } from 'react';
 
 // --- Core Hooks ---
 import { useAssetLoader } from '../hooks/useAssetLoader';
@@ -34,6 +34,7 @@ import { useGameCanvasFramePipeline } from '../engine/react/useGameCanvasFramePi
 import { useGameCanvasSceneRuntime } from '../engine/react/useGameCanvasSceneRuntime';
 import { useGameCanvasControllerRuntime } from '../engine/react/useGameCanvasControllerRuntime';
 import { useGameCanvasOverlayRuntime } from '../engine/react/useGameCanvasOverlayRuntime';
+import { useWorldRenderer } from '../engine/react/useWorldRenderer';
 import { configureGameCanvasRenderRuntime } from '../engine/runtime/configureGameCanvasRenderRuntime';
 import { GameCanvasRuntimeHost } from '../engine/runtime/GameCanvasRuntimeHost';
 
@@ -221,8 +222,17 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
     onMobileTap,
   });
 
-  const { heroImageRef, heroSprintImageRef, heroIdleImageRef, heroWaterImageRef, heroCrouchImageRef, heroDodgeImageRef, itemImagesRef, cloudImagesRef, droneImageRef, shelterImageRef } = useAssetLoader();
-  const doodadImagesRef = useDoodadImages(); // Extracted to dedicated hook
+  const worldRenderer = useWorldRenderer();
+  const [keepWorldSprites, setKeepWorldSprites] = useState(worldRenderer === 'legacy');
+  const [webGpuFailed, setWebGpuFailed] = useState(false);
+  const worldSprites = keepWorldSprites || worldRenderer === 'legacy' || webGpuFailed;
+  useEffect(() => {
+    if (worldSprites) setKeepWorldSprites(true);
+    if (worldRenderer === 'legacy') setWebGpuFailed(false);
+  }, [worldRenderer, worldSprites]);
+
+  const { heroImageRef, heroSprintImageRef, heroIdleImageRef, heroWaterImageRef, heroCrouchImageRef, heroDodgeImageRef, itemImagesRef, cloudImagesRef, droneImageRef, shelterImageRef } = useAssetLoader(worldSprites);
+  const doodadImagesRef = useDoodadImages(worldSprites);
   const {
     foundationTileImagesRef,
     deathMarkerImg,
@@ -231,6 +241,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
     torchOnImg,
   } = useGameCanvasAssetPreload({
     itemImagesRef,
+    worldSprites,
   });
 
   const sceneRuntime = useGameCanvasSceneRuntime({
@@ -479,6 +490,7 @@ const GameCanvas: React.FC<GameCanvasProps> = ({
     hoveredPlayerIds,
     handlePlayerHover,
     getCurrentDodgeRollVisualNow,
+    onWebGpuError: () => setWebGpuFailed(true),
     assets: {
       doodadImagesRef,
       heroImageRef,

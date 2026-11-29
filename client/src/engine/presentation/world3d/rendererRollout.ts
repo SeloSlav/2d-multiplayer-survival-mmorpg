@@ -24,15 +24,25 @@ function browserStorage(kind: 'sessionStorage' | 'localStorage'): Storage | unde
 }
 
 // Resolve at startup so another tab cannot switch a running renderer or its loaded assets.
-const activeRenderer = typeof window === 'undefined' ? 'legacy'
+let activeRenderer: WorldRenderer = typeof window === 'undefined' ? 'legacy'
   : resolveWorldRenderer(window.location.search, browserStorage('sessionStorage'), browserStorage('localStorage'));
+const listeners = new Set<() => void>();
+
+export function getWorldRenderer(): WorldRenderer {
+  return activeRenderer;
+}
+
+export function subscribeWorldRenderer(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => { listeners.delete(listener); };
+}
 
 /** Read the renderer selected for the current game page. */
 export function isWebGpuWorldEnabled(): boolean {
   return activeRenderer === 'webgpu';
 }
 
-/** Save the browser preference and reload when the renderer changes. */
+/** Save the browser preference and switch the current page in place. */
 export function selectWorldRenderer(renderer: WorldRenderer): void {
   const url = new URL(window.location.href);
   try {
@@ -42,12 +52,13 @@ export function selectWorldRenderer(renderer: WorldRenderer): void {
   } catch {
     // The URL still selects the renderer if the browser blocks saving it.
     url.searchParams.set('worldRenderer', renderer);
+    resolveWorldRenderer(url.search, browserStorage('sessionStorage'));
   }
-  if (renderer === activeRenderer) {
-    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
-  } else if (url.href === window.location.href) {
-    window.location.reload();
-  } else {
-    window.location.replace(url);
+  if (url.href !== window.location.href) {
+    try { window.history.replaceState(window.history.state, '', url); }
+    catch { /* A restricted history API should still allow switching for this page. */ }
   }
+  if (renderer === activeRenderer) return;
+  activeRenderer = renderer;
+  listeners.forEach(listener => listener());
 }

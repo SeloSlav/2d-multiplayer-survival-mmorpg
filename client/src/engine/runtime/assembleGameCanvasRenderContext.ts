@@ -50,6 +50,7 @@ export interface GameCanvasRenderRuntimeConfig {
   hoveredPlayerIds: Set<string>;
   handlePlayerHover: (...args: any[]) => void;
   getCurrentDodgeRollVisualNow?: () => any;
+  onWebGpuError?: () => void;
   assets: {
     doodadImagesRef: any;
     heroImageRef: any;
