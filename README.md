@@ -28,13 +28,14 @@ The source code is open for you to study, run locally, fork, and use as the foun
 
 *Babushka on a woodland trail with the painted hunting bow equipped and her inventory open. Captured in the 2D renderer with staged gameplay data.*
 
-Painted 2D is the default. Use the `worldRenderer` URL parameter to switch renderers.
+Painted 2D is the default. In the game menu, open **Visual Cortex Module** and select **Painted 2D** or **WebGPU 3D** under **World renderer**. The game reloads with your selection.
 
-- **Open the game at the default address** `http://localhost:3008/`.
-- **Switch to WebGPU 3D** with `http://localhost:3008/?worldRenderer=webgpu`.
-- **Switch back to painted 2D** with `http://localhost:3008/?worldRenderer=legacy`.
+You can also open either renderer directly from the address bar.
 
-Use your local client port and add the parameter with `&` if the URL already has a query. The game remembers your choice for the browser tab’s session, including through sign-in redirects. WebGPU 3D requires a browser and device with WebGPU support.
+- **Painted 2D** `http://localhost:3008/?worldRenderer=legacy`
+- **WebGPU 3D** `http://localhost:3008/?worldRenderer=webgpu`
+
+Use your local client port. The game remembers your choice for the browser tab’s session, including through sign-in redirects. WebGPU 3D requires a browser and device with WebGPU support.
 
 The 2D renderer uses painterly terrain, plants, ore, shoreline props, village buildings, camp equipment, construction materials, and pickups. Babushka's articulated cutout rig supports 54 wearable items across six equipment slots. The world also uses animated cutout wildlife and apparitions and procedural fire and water. The standalone art study runs at `/cutout-lab.html` on the port printed by `npm run dev`. It uses local sample data so you can walk around the clearing, change outfits, and use the hatchet or lantern without signing in. The WebGPU previews at `/engine-lab.html` and `/animation-lab.html` show world objects, outfits, and individual actions.
 

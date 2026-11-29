@@ -5,6 +5,12 @@ import { faTree, faCloudRain, faHeartPulse, faLeaf, faUsers, faGears } from '@fo
 import { useSettings } from '../contexts/SettingsContext';
 import type { FixedSimulationMode } from '../contexts/SettingsContext';
 import { ADVANCED_VISUAL_DEFAULTS, PERFORMANCE_VISUAL_DEFAULTS } from '../constants/visualSettingsPresets';
+import { isWebGpuWorldEnabled, selectWorldRenderer, type WorldRenderer } from '../engine/presentation/world3d/rendererRollout';
+
+const RENDERER_OPTIONS: { value: WorldRenderer; label: string }[] = [
+    { value: 'legacy', label: 'Painted 2D' },
+    { value: 'webgpu', label: 'WebGPU 3D' },
+];
 
 const POST_PROCESSING_PRESETS = {
     off: { bloomIntensity: 0, vignetteIntensity: 0, chromaticAberrationIntensity: 0, colorCorrection: 50 },
@@ -115,6 +121,7 @@ const GameVisualSettingsMenu: React.FC<GameVisualSettingsMenuProps> = ({
         displayRefreshRateHz,
         fixedSimulationEnabled,
     } = useSettings();
+    const activeRenderer = isWebGpuWorldEnabled() ? 'webgpu' : 'legacy';
 
     const activeVisualPreset = useMemo(
         () =>
@@ -308,6 +315,45 @@ const GameVisualSettingsMenu: React.FC<GameVisualSettingsMenuProps> = ({
                     }}
                     className="visual-cortex-scroll"
                 >
+                    <section style={settingCardStyle} aria-labelledby="world-renderer-heading">
+                        <h3 id="world-renderer-heading" style={{
+                            margin: '0 0 10px',
+                            fontFamily: '"Press Start 2P", cursive',
+                            fontSize: '11px',
+                            color: '#88ffd8',
+                        }}>
+                            WORLD RENDERER
+                        </h3>
+                        <div role="group" aria-labelledby="world-renderer-heading" aria-describedby="world-renderer-help"
+                            style={{ display: 'flex', gap: '10px', flexWrap: 'wrap' }}>
+                            {RENDERER_OPTIONS.map(({ value, label }) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    className={styles.menuButton}
+                                    aria-pressed={activeRenderer === value}
+                                    onClick={() => {
+                                        if (activeRenderer !== value) selectWorldRenderer(value);
+                                    }}
+                                    style={{
+                                        flex: '1 1 132px',
+                                        padding: '10px 12px',
+                                        fontSize: '11px',
+                                        border: activeRenderer === value ? '2px solid #00ff88' : '2px solid rgba(0, 255, 136, 0.28)',
+                                        background: activeRenderer === value ? 'rgba(0, 60, 45, 0.85)' : undefined,
+                                    }}
+                                >
+                                    {label}
+                                    {activeRenderer === value && <span aria-hidden="true"> ✓</span>}
+                                </button>
+                            ))}
+                        </div>
+                        <p id="world-renderer-help" style={{ margin: '10px 0 0', fontFamily: '"Segoe UI", system-ui, sans-serif',
+                            fontSize: '14px', lineHeight: 1.45, color: '#c4e8df' }}>
+                            Switching renderer reloads the game. WebGPU 3D requires browser and device support.
+                        </p>
+                    </section>
+
                     <div style={{
                         marginBottom: '18px',
                         padding: '14px',
