@@ -28,14 +28,15 @@ The source code is open for you to study, run locally, fork, and use as the foun
 
 *Babushka on a woodland trail with the painted hunting bow equipped and her inventory open. Captured in the 2D renderer with staged gameplay data.*
 
-Painted 2D is the default. In the game menu, open **Visual Cortex Module** and select **Painted 2D** or **WebGPU 3D** under **World renderer**. The game reloads with your selection.
+Painted 2D is the default. In the game menu, open **Visual Cortex Module** and select **Painted 2D** or **WebGPU 3D** under **World renderer**. Changing renderers reloads the game.
+Your selection is saved in this browser, so it applies when you reopen the game at the same address.
 
-You can also open either renderer directly from the address bar.
+You can also select a renderer for a single tab from the address bar.
 
 - **Painted 2D** `http://localhost:3008/?worldRenderer=legacy`
 - **WebGPU 3D** `http://localhost:3008/?worldRenderer=webgpu`
 
-Use your local client port. The game remembers your choice for the browser tab’s session, including through sign-in redirects. WebGPU 3D requires a browser and device with WebGPU support.
+Use your local client port. A URL override lasts for that tab’s session, including through sign-in redirects. WebGPU 3D requires a browser and device with WebGPU support.
 
 The 2D renderer uses painterly terrain, plants, ore, shoreline props, village buildings, camp equipment, construction materials, and pickups. Babushka's articulated cutout rig supports 54 wearable items across six equipment slots. The world also uses animated cutout wildlife and apparitions and procedural fire and water. The standalone art study runs at `/cutout-lab.html` on the port printed by `npm run dev`. It uses local sample data so you can walk around the clearing, change outfits, and use the hatchet or lantern without signing in. The WebGPU previews at `/engine-lab.html` and `/animation-lab.html` show world objects, outfits, and individual actions.
 

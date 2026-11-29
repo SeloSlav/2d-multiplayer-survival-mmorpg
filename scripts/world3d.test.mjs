@@ -1664,12 +1664,19 @@ test('entity-ID variants are deterministic and distinct', () => {
   assert.notDeepEqual(sampleA, Array.from({ length: 12 }, () => c()));
 });
 
-test('Painted 2D is the default and explicit renderer choices survive authentication', () => {
+test('A browser renderer preference survives new tabs and URL overrides stay in their tab', () => {
   const values = new Map();
   const storage = { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value) };
+  const persisted = new Map();
+  const preferences = { getItem: key => persisted.get(key) ?? null, setItem: (key, value) => persisted.set(key, value) };
   values.set('broth:world-presentation-migration', 'webgpu');
-  assert.equal(resolveWorldRenderer('', storage), 'legacy');
-  assert.equal(resolveWorldRenderer('?worldRenderer=unknown', storage), 'legacy');
+  assert.equal(resolveWorldRenderer('', storage, preferences), 'legacy');
+  assert.equal(resolveWorldRenderer('?worldRenderer=unknown', storage, preferences), 'legacy');
+  preferences.setItem('broth:world-renderer-preference', 'webgpu');
+  assert.equal(resolveWorldRenderer('', storage, preferences), 'webgpu');
+  assert.equal(resolveWorldRenderer('?worldRenderer=legacy', storage, preferences), 'legacy');
+  assert.equal(resolveWorldRenderer('?code=returned-auth-code', storage, preferences), 'legacy');
+  assert.equal(resolveWorldRenderer('', undefined, preferences), 'webgpu');
   assert.equal(resolveWorldRenderer('?worldRenderer=webgpu', storage), 'webgpu');
   assert.equal(resolveWorldRenderer('?code=returned-auth-code', storage), 'webgpu');
   assert.equal(resolveWorldRenderer('?worldRenderer=unknown', storage), 'webgpu');
@@ -1678,7 +1685,8 @@ test('Painted 2D is the default and explicit renderer choices survive authentica
   assert.equal(resolveWorldRenderer('?worldRenderer=webgpu', storage), 'webgpu');
   assert.equal(resolveWorldRenderer('', storage), 'webgpu');
   const blockedStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
-  assert.equal(resolveWorldRenderer('', blockedStorage), 'legacy');
+  assert.equal(resolveWorldRenderer('', blockedStorage, preferences), 'webgpu');
+  assert.equal(resolveWorldRenderer('', blockedStorage, blockedStorage), 'legacy');
   assert.equal(resolveWorldRenderer('?worldRenderer=webgpu', blockedStorage), 'webgpu');
   assert.equal(resolveWorldRenderer('?worldRenderer=legacy', blockedStorage), 'legacy');
 });

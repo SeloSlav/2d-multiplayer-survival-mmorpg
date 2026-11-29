@@ -332,9 +332,7 @@ const GameVisualSettingsMenu: React.FC<GameVisualSettingsMenuProps> = ({
                                     type="button"
                                     className={styles.menuButton}
                                     aria-pressed={activeRenderer === value}
-                                    onClick={() => {
-                                        if (activeRenderer !== value) selectWorldRenderer(value);
-                                    }}
+                                    onClick={() => selectWorldRenderer(value)}
                                     style={{
                                         flex: '1 1 132px',
                                         padding: '10px 12px',

@@ -1,31 +1,53 @@
 // Remember explicit renderer choices through authentication redirects in this tab.
 const SESSION_KEY = 'broth:world-presentation-choice-v2';
+const PREFERENCE_KEY = 'broth:world-renderer-preference';
 export type WorldRenderer = 'webgpu' | 'legacy';
+type RendererStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
-/** Painted 2D is the default. WebGPU is available through the URL or a saved session choice. */
-export function resolveWorldRenderer(search: string, storage: Pick<Storage, 'getItem' | 'setItem'>): WorldRenderer {
+/** A URL can override the saved renderer for this tab. */
+export function resolveWorldRenderer(search: string, session?: RendererStorage, preferences?: RendererStorage): WorldRenderer {
   const requested = new URLSearchParams(search).get('worldRenderer');
   if (requested === 'webgpu' || requested === 'legacy') {
-    try { storage.setItem(SESSION_KEY, requested); } catch { /* Session storage can be unavailable. */ }
+    try { session?.setItem(SESSION_KEY, requested); } catch { /* Session storage can be unavailable. */ }
     return requested;
   }
-  try { return storage.getItem(SESSION_KEY) === 'webgpu' ? 'webgpu' : 'legacy'; }
+  try {
+    const override = session?.getItem(SESSION_KEY);
+    if (override === 'webgpu' || override === 'legacy') return override;
+  } catch { /* Fall through to the browser preference. */ }
+  try { return preferences?.getItem(PREFERENCE_KEY) === 'webgpu' ? 'webgpu' : 'legacy'; }
   catch { return 'legacy'; }
 }
 
+function browserStorage(kind: 'sessionStorage' | 'localStorage'): Storage | undefined {
+  try { return window[kind]; } catch { return undefined; }
+}
+
+// Resolve at startup so another tab cannot switch a running renderer or its loaded assets.
+const activeRenderer = typeof window === 'undefined' ? 'legacy'
+  : resolveWorldRenderer(window.location.search, browserStorage('sessionStorage'), browserStorage('localStorage'));
+
 /** Read the renderer selected for the current game page. */
 export function isWebGpuWorldEnabled(): boolean {
-  if (typeof window === 'undefined') return false;
-  try { return resolveWorldRenderer(window.location.search, window.sessionStorage) === 'webgpu'; }
-  catch { return new URLSearchParams(window.location.search).get('worldRenderer') === 'webgpu'; }
+  return activeRenderer === 'webgpu';
 }
 
-/** Navigate with the new choice so renderer-specific modules load together. */
+/** Save the browser preference and reload when the renderer changes. */
 export function selectWorldRenderer(renderer: WorldRenderer): void {
   const url = new URL(window.location.href);
-  url.searchParams.set('worldRenderer', renderer);
-  window.location.replace(url);
+  try {
+    window.localStorage.setItem(PREFERENCE_KEY, renderer);
+    browserStorage('sessionStorage')?.removeItem(SESSION_KEY);
+    url.searchParams.delete('worldRenderer');
+  } catch {
+    // The URL still selects the renderer if the browser blocks saving it.
+    url.searchParams.set('worldRenderer', renderer);
+  }
+  if (renderer === activeRenderer) {
+    if (url.href !== window.location.href) window.history.replaceState(window.history.state, '', url);
+  } else if (url.href === window.location.href) {
+    window.location.reload();
+  } else {
+    window.location.replace(url);
+  }
 }
-
-// Remember a choice before an authentication redirect changes the URL.
-isWebGpuWorldEnabled();

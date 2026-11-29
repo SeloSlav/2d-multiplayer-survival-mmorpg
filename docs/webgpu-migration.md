@@ -31,9 +31,9 @@ An initial procedural model is a foundation, not final art. Every asset family m
 ## Current inspection entries
 
 - `/engine-lab.html`: separate development-only entry, no login or server needed; it is not routed through or imported by the existing game UI or app entry. Shared 3D renderer/model factories, articulated survivor and hand socket, animal rigs, terrain palettes, trees/rocks/plants, construction and storage/camp inspection scenes. Controls expose seed/reset, freeze, camera scales, held equipment and lit/unlit/geometry views.
-- `/` opens painted 2D in a fresh session. Both renderers use the same SpacetimeDB snapshots, prediction, input actions, and remote interpolation.
-- **Visual Cortex Module → World renderer** switches modes and reloads the game so the selected renderer and its assets initialize together.
-- `/?worldRenderer=webgpu` selects WebGPU 3D and `/?worldRenderer=legacy` selects painted 2D. The choice stays with the tab through authentication redirects. Select painted 2D if the browser cannot initialize WebGPU.
+- `/` opens painted 2D when the browser has no renderer preference. Both renderers use the same SpacetimeDB snapshots, prediction, input actions, and remote interpolation.
+- **Visual Cortex Module → World renderer** saves the renderer for this game address in the browser and reloads the game when the mode changes.
+- `/?worldRenderer=webgpu` selects WebGPU 3D and `/?worldRenderer=legacy` selects painted 2D for that tab. The override survives authentication redirects. Select painted 2D if the browser cannot initialize WebGPU.
 
 Initial browser verification confirmed WebGPU device creation and rendering at 1280×720 CSS / 640×360 internal pixels, with no renderer errors. Static material instancing reduced the sample scene from roughly 960 to roughly 510 draws (counts include shadow work). These are preliminary CPU-side diagnostics, not measured GPU frame timings. The production build (SEO prerender skipped) and ten focused geometry/projection/input/attachment/instancing/failure/lifecycle checks passed during the first implementation pass. The browser also verified keyboard position updates, camera scale changes, weapon changes, lit/unlit/wireframe views, and seed changes with device reinitialization. A live authenticated SpacetimeDB gameplay session has not yet been verified.
 
