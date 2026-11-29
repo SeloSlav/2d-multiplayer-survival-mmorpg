@@ -3,6 +3,10 @@ import crypto from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 
 const lockPath = '.webgpu-ui-lock.local';
+const capture = process.argv.includes('--capture');
+const refresh = process.argv.includes('--refresh');
+if (capture && refresh) throw new Error('Use either --capture or --refresh.');
+
 const mixedPlayerRenderer = 'client/src/utils/renderers/playerRenderingUtils.ts';
 const uiPainters = /\/(labelRenderingUtils|healthBarUtils|healthBarOverlayUtils|interactionIndicatorRenderingUtils|playerRenderingUtils|healthOverlayUtils|brothEffectsOverlayUtils|insanityOverlayUtils|mobileRenderingUtils)\.ts$/;
 const protectedPath = path => /\.(tsx|css)$/.test(path)
@@ -23,7 +27,8 @@ function protectedPlayerUi(data) {
   return Buffer.from(source.slice(start, body) + source.slice(labels));
 }
 
-const rows = execFileSync('git', ['ls-tree', '-r', '-z', 'HEAD', 'client/src'], { maxBuffer: 16 * 1024 * 1024 }).toString().split('\0');
+const revision = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+const rows = execFileSync('git', ['ls-tree', '-r', '-z', revision, 'client/src'], { maxBuffer: 16 * 1024 * 1024 }).toString().split('\0');
 const current = {};
 const mismatches = [];
 for (const row of rows) {
@@ -32,7 +37,7 @@ for (const row of rows) {
   if (!protectedPath(path)) continue;
   const data = fs.readFileSync(path);
   if (path === mixedPlayerRenderer) {
-    const baseline = execFileSync('git', ['show', `HEAD:${path}`]);
+    const baseline = execFileSync('git', ['show', `${revision}:${path}`]);
     const ui = protectedPlayerUi(data);
     if (!normalizeText(ui).equals(normalizeText(protectedPlayerUi(baseline)))) mismatches.push(path);
     current[path] = sha256(ui);
@@ -49,13 +54,31 @@ const addedUi = workspacePaths.filter(path => path && protectedPath(path) && !(p
   && !path.startsWith('client/src/engine/presentation/world3d/inspection/'));
 if (addedUi.length) throw new Error(`New UI source must stay in the isolated development inspection entry:\n${addedUi.join('\n')}`);
 if (mismatches.length) throw new Error(`Existing UI differs from the Git baseline:\n${mismatches.join('\n')}`);
-if (process.argv.includes('--capture')) fs.writeFileSync(lockPath, JSON.stringify({ playerUiSlices: true, files: current }, null, 2), { flag: 'wx' });
-if (fs.existsSync(lockPath)) {
+
+const hasLock = fs.existsSync(lockPath);
+if (refresh && !hasLock) throw new Error('No local UI lock to refresh. Use --capture to create it.');
+if (capture || refresh) {
+  const contents = JSON.stringify({ revision, playerUiSlices: true, files: current }, null, 2) + '\n';
+  if (refresh) {
+    const pending = `${lockPath}.${process.pid}.tmp`;
+    fs.writeFileSync(pending, contents, { flag: 'wx' });
+    try {
+      fs.renameSync(pending, lockPath);
+    } finally {
+      fs.rmSync(pending, { force: true });
+    }
+  } else {
+    fs.writeFileSync(lockPath, contents, { flag: 'wx' });
+  }
+  process.stdout.write(`${refresh ? 'Refreshed' : 'Captured'} the local UI byte lock at ${revision.slice(0, 12)}.\n`);
+} else if (hasLock) {
   const locked = JSON.parse(fs.readFileSync(lockPath, 'utf8'));
   for (const [path, hash] of Object.entries(locked.files)) {
     if (path === mixedPlayerRenderer && !locked.playerUiSlices) continue;
     if (current[path] !== hash) mismatches.push(path);
   }
 }
-if (mismatches.length) throw new Error(`Protected UI bytes changed:\n${mismatches.join('\n')}`);
-process.stdout.write(`Verified ${Object.keys(current).length} existing UI source/assets against Git${fs.existsSync(lockPath) ? ' and the byte-for-byte workspace lock' : ''}.\n`);
+if (mismatches.length) {
+  throw new Error(`Protected UI bytes changed:\n${mismatches.join('\n')}\nIf you intend to accept the committed UI in this checkout, run npm run verify:ui-unchanged -- --refresh.`);
+}
+process.stdout.write(`Verified ${Object.keys(current).length} existing UI source/assets against Git${hasLock || capture ? ' and the byte-for-byte workspace lock' : ''}.\n`);

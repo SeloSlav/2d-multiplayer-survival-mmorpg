@@ -5,6 +5,7 @@ The target is a real 3D world rendered exclusively by Three.js WebGPU, with a fi
 ## Visual contract
 
 - **UI is locked.** The user requires the existing game UI to remain byte-for-byte unchanged. Do not edit existing React UI components, styles, fonts, icons, menus, HUD, inventory, or UI painter implementations. `npm run verify:ui-unchanged` verifies 719 existing source/assets against Git and a local raw-byte lock, including the checkout's original line endings. Keep the game entry and `GameCanvas.tsx` unchanged. The engine creates a separate WebGPU canvas underneath the original full-resolution UI/input canvas and reuses the original UI painters. Inspection UI exists only in the standalone development page.
+- After pulling an intentional UI update, run `npm run verify:ui-unchanged -- --refresh` to record the committed UI in the local byte lock. The command checks the working tree against Git before replacing the snapshot. Use `--capture` to create a first snapshot. Normal builds keep checking the saved bytes.
 - Art direction: finer pixelated low-poly models, as explicitly chosen by the user; refine the initial silhouettes toward this direction.
 
 - One presentation unit is one 48 px gameplay tile. The X/Z ground transform compensates the fixed camera tilt so the existing screen-to-world input remains exact on the ground.
