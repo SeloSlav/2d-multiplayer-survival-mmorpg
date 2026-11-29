@@ -1,10 +1,14 @@
 import { DroppedItem as SpacetimeDBDroppedItem, ItemDefinition as SpacetimeDBItemDefinition } from '../../generated/types';
-import burlapSackImage from '../../assets/doodads/burlap_sack.png'; // Import the sack image as fallback
+import originalBurlapSackImage from '../../assets/doodads/burlap_sack.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
 import { getItemIcon } from '../itemIconUtils'; // Import item icon utility
 import { SEA_BARREL_WATER_CONFIG } from './barrelRenderingUtils';
 import { renderCyberpunkAssetPlaceholder } from './cyberpunkAssetPlaceholder';
+import { getPaintedItemArt, paintGearInBox } from '../../engine/presentation/world2d/cutoutHeldGear';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const burlapSackImage = getPaintedScenerySource('burlap_sack') ?? originalBurlapSackImage;
 
 // --- Constants --- 
 const DRAW_WIDTH = 48;
@@ -267,20 +271,6 @@ function getDroppedItemOffscreenCanvas(w: number, h: number): { canvas: Offscree
     return { canvas: _droppedItemOffscreenCanvas, ctx: _droppedItemOffscreenCtx! };
 }
 
-function getDroppedItemImageAndSize(
-    item: SpacetimeDBDroppedItem,
-    itemDef: SpacetimeDBItemDefinition | undefined
-): { img: HTMLImageElement | null; drawWidth: number; drawHeight: number; imageSource: string } {
-    const imageSource = itemDef?.iconAssetName
-        ? getItemIcon(itemDef.iconAssetName, 'dropped') ?? burlapSackImage
-        : burlapSackImage;
-    const img = imageManager.getImage(imageSource);
-    const isVoleSkull = itemDef?.name === 'Vole Skull';
-    const drawWidth = isVoleSkull ? 24 : DRAW_WIDTH;
-    const drawHeight = isVoleSkull ? 24 : DRAW_HEIGHT;
-    return { img: img ?? null, drawWidth, drawHeight, imageSource };
-}
-
 /**
  * Renders a dropped item with water effects (water line, bobbing, sway, underwater tint).
  * No water shadow - items floating on water don't cast the same shadow as barrels.
@@ -294,8 +284,13 @@ function renderDroppedItemWithWaterEffects(
     renderY: number,
     scale: number
 ): void {
-    const { img, drawWidth, drawHeight } = getDroppedItemImageAndSize(item, itemDef);
-    if (!img || !img.complete || img.naturalWidth === 0) {
+    const painted = itemDef ? getPaintedItemArt(itemDef) : null;
+    const source = itemDef?.iconAssetName;
+    const img = painted ? null : imageManager.getImage(source ? getItemIcon(source, 'dropped') : burlapSackImage);
+    const isVoleSkull = itemDef?.name === 'Vole Skull';
+    const drawWidth = isVoleSkull ? 24 : DRAW_WIDTH;
+    const drawHeight = isVoleSkull ? 24 : DRAW_HEIGHT;
+    if (!painted && (!img || !img.complete || img.naturalWidth === 0)) {
         renderCyberpunkAssetPlaceholder(ctx, {
             x: renderX,
             y: renderY,
@@ -330,7 +325,8 @@ function renderDroppedItemWithWaterEffects(
 
     const { canvas: offscreen, ctx: offCtx } = getDroppedItemOffscreenCanvas(drawWidth + 4, drawHeight + 4);
     offCtx.clearRect(0, 0, offscreen.width, offscreen.height);
-    offCtx.drawImage(img, 2, 2, drawWidth, drawHeight);
+    if (painted) paintGearInBox(offCtx, painted, 6, 6, drawWidth - 8, drawHeight - 8);
+    else offCtx.drawImage(img!, 2, 2, drawWidth, drawHeight);
     offCtx.globalCompositeOperation = 'source-atop';
     const { r, g, b } = cfg.UNDERWATER_TINT_COLOR;
     offCtx.fillStyle = `rgba(${r}, ${g}, ${b}, ${cfg.UNDERWATER_TINT_INTENSITY})`;
@@ -370,7 +366,12 @@ function renderDroppedItemWithWaterEffects(
     }
     ctx.closePath();
     ctx.clip();
-    ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
+    if (painted) {
+        ctx.imageSmoothingEnabled = true;
+        paintGearInBox(ctx, painted, drawX + 4, drawY + 4, drawWidth - 8, drawHeight - 8);
+    } else {
+        ctx.drawImage(img!, drawX, drawY, drawWidth, drawHeight);
+    }
     ctx.restore();
 
     ctx.strokeStyle = 'rgba(150, 180, 200, 0.5)';
@@ -430,15 +431,27 @@ export function renderDroppedItem({
         ctx.translate(-renderX, -renderY);
     }
 
-    renderConfiguredGroundEntity({
-        ctx,
-        entity: entityWithDef,
-        config: droppedItemConfig,
-        nowMs,
-        entityPosX: renderX,
-        entityPosY: renderY,
-        cycleProgress,
-    });
+    const painted = itemDef ? getPaintedItemArt(itemDef) : null;
+    if (painted) {
+        const size = itemDef?.name === 'Vole Skull' ? 24 : DRAW_WIDTH;
+        const x = renderX - size / 2;
+        const y = renderY - size / 2;
+        droppedItemConfig.applyEffects?.(ctx, entityWithDef, nowMs, x, y, cycleProgress, size, size);
+        ctx.save();
+        ctx.imageSmoothingEnabled = true;
+        paintGearInBox(ctx, painted, x + 4, y + 4, size - 8, size - 8);
+        ctx.restore();
+    } else {
+        renderConfiguredGroundEntity({
+            ctx,
+            entity: entityWithDef,
+            config: droppedItemConfig,
+            nowMs,
+            entityPosX: renderX,
+            entityPosY: renderY,
+            cycleProgress,
+        });
+    }
 
     if (isAnimating && scale !== 1.0) {
         ctx.restore();

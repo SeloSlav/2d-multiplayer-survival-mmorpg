@@ -1,131 +1,28 @@
-import { PlantedSeed, PlantType, TreeType } from '../../generated/types';
-import { RESOURCE_IMAGE_SOURCES } from './resourceImageConfigs';
-import type { ResourceType } from '../../types/resourceTypes';
+import type { PlantedSeed, PlantType } from '../../generated/types';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+import { imageManager } from './imageManager';
+import { getResourceConfig } from './resourceConfigurations';
+import { getTreeSpriteSource } from './treeRenderingUtils';
 
-// All tree sprites for rendering saplings with their actual target tree type
-import sitkaSpruceImage from '../../assets/doodads/sitka_spruce_c.png';
-import siberianBirchImage from '../../assets/doodads/siberian_birch_c.png';
-import mountainHemlockImage from '../../assets/doodads/mountain_hemlock_c.png';
-import mountainHemlockImage2 from '../../assets/doodads/mountain_hemlock_d.png';
-import sitkaAlderImage from '../../assets/doodads/sitka_alder_c.png';
-import sitkaAlderImage2 from '../../assets/doodads/sitka_alder_d.png';
-import dwarfPineImage from '../../assets/doodads/dwarf_pine.png';
-import arcticWillowImage from '../../assets/doodads/arctic_willow.png';
-import mountainHemlockSnowImage from '../../assets/doodads/mountain_hemlock_snow.png';
-import krummholzSpruceImage from '../../assets/doodads/krummholz_spruce.png';
-// Fruit/Nut tree sprites
-import crabAppleTreeImage from '../../assets/doodads/crab_apple_tree.png';
-import hazelnutTreeImage from '../../assets/doodads/hazelnut_tree.png';
-import oliveTreeImage from '../../assets/doodads/olive_tree.png';
-
-/**
- * Type alias for the actual generated PlantedSeed type
- */
 export type PlantedSeedData = PlantedSeed;
 
-/**
- * Check if the plant type is a tree sapling
- */
-function isTreeSapling(plantType: PlantType): boolean {
-    return plantType.tag === 'ConiferSapling' || 
-           plantType.tag === 'DeciduousSapling' ||
-           plantType.tag === 'CrabAppleSapling' ||
-           plantType.tag === 'HazelnutSapling' ||
-           plantType.tag === 'OliveSapling';
-}
+const saplingTypes = new Set<PlantType['tag']>([
+    'ConiferSapling',
+    'DeciduousSapling',
+    'CrabAppleSapling',
+    'HazelnutSapling',
+    'RowanberrySapling',
+    'OliveSapling',
+]);
 
-/**
- * Convert server PlantType to client ResourceType
- * Uses existing resource image sources as validation - NO manual typing!
- */
-function convertPlantTypeToResourceType(plantType: PlantType): ResourceType | null {
-    // If the plant type tag exists in our resource image sources, it's a valid ResourceType
-    const plantTypeTag = plantType.tag;
-    return (plantTypeTag in RESOURCE_IMAGE_SOURCES) ? plantTypeTag as ResourceType : null;
-}
-
-/**
- * Cached plant images
- */
-const plantImages: { [key: string]: HTMLImageElement } = {};
-
-/**
- * Cached tree images by tree type (for saplings)
- */
-const treeImages: { [key: string]: HTMLImageElement } = {};
-
-/**
- * Initialize tree images for all tree types
- */
-function initializeTreeImages() {
-    if (Object.keys(treeImages).length === 0) {
-        // Map tree type to image source
-        const treeTypeToImage: { [key: string]: string } = {
-            'SitkaSpruce': sitkaSpruceImage,
-            'SiberianBirch': siberianBirchImage,
-            'MountainHemlock': mountainHemlockImage,
-            'MountainHemlock2': mountainHemlockImage2,
-            'SitkaAlder': sitkaAlderImage,
-            'SitkaAlder2': sitkaAlderImage2,
-            'DwarfPine': dwarfPineImage,
-            'ArcticWillow': arcticWillowImage,
-            'MountainHemlockSnow': mountainHemlockSnowImage,
-            'KrummholzSpruce': krummholzSpruceImage,
-            // Fruit/Nut trees
-            'CrabAppleTree': crabAppleTreeImage,
-            'HazelnutTree': hazelnutTreeImage,
-            'OliveTree': oliveTreeImage,
-        };
-        
-        Object.entries(treeTypeToImage).forEach(([treeType, imageSrc]) => {
-            const img = new Image();
-            img.src = imageSrc;
-            treeImages[treeType] = img;
-        });
-    }
-}
-
-/**
- * Initialize plant images using the existing resource image system
- * Load images for all available resource types that plants can become
- */
-function initializePlantImages() {
-    if (Object.keys(plantImages).length === 0) {
-        // Initialize images for all resource types in the system
-        Object.keys(RESOURCE_IMAGE_SOURCES).forEach(resourceType => {
-            const imageSrc = RESOURCE_IMAGE_SOURCES[resourceType as ResourceType];
-            const img = new Image();
-            img.src = imageSrc;
-            plantImages[resourceType] = img; // Store by resource type, not seed type
-        });
-    }
-    // Also initialize tree images
-    initializeTreeImages();
-}
-
-/**
- * Get the tree image for a tree sapling based on its target tree type
- */
-function getTreeSaplingImage(targetTreeType: TreeType | null | undefined): HTMLImageElement | null {
-    if (!targetTreeType) return null;
-    
-    initializeTreeImages();
-    return treeImages[targetTreeType.tag] || null;
-}
-
-/**
- * Get the target plant image for a planted seed using server's plant type
- */
-function getPlantImage(plantedSeed: PlantedSeedData): HTMLImageElement | null {
-    initializePlantImages();
-    
-    // Special handling for tree saplings - use the actual tree sprite from targetTreeType
-    if (isTreeSapling(plantedSeed.plantType)) {
-        return getTreeSaplingImage(plantedSeed.targetTreeType);
-    }
-    
-    const resourceType = convertPlantTypeToResourceType(plantedSeed.plantType);
-    return resourceType ? plantImages[resourceType] || null : null;
+function getPlantImage(plantedSeed: PlantedSeedData, isSapling: boolean): HTMLImageElement | null {
+    const tag = plantedSeed.plantType.tag;
+    const source = isSapling
+        ? plantedSeed.targetTreeType
+            ? getTreeSpriteSource(plantedSeed.targetTreeType)
+            : getPaintedScenerySource(tag === 'ConiferSapling' ? 'ConiferSapling' : 'DeciduousSapling')
+        : getResourceConfig(tag)?.imageSource;
+    return source ? imageManager.getImage(source) : null;
 }
 
 /**
@@ -171,14 +68,14 @@ export function renderPlantedSeed(
 ): void {
     const { posX, posY } = plantedSeed;
     const growthProgress = getGrowthProgress(plantedSeed);
-    const isSapling = isTreeSapling(plantedSeed.plantType);
+    const isSapling = saplingTypes.has(plantedSeed.plantType.tag);
     
     // Tree saplings have larger final sizes than regular plants
     const finalSize = isSapling ? TREE_SAPLING_FINAL_WIDTH : 48;
     
     // Determine which image to show based on growth progress
     const shouldShowPlant = growthProgress >= 0.25;
-    const imageToShow = shouldShowPlant ? getPlantImage(plantedSeed) : plantedSeedImage;
+    const imageToShow = shouldShowPlant ? getPlantImage(plantedSeed, isSapling) : plantedSeedImage;
     const currentSize = shouldShowPlant ? calculatePlantSize(growthProgress, finalSize) : 48; // Dirt patch is always 48
     
     if (!imageToShow || !imageToShow.complete) {
@@ -193,6 +90,7 @@ export function renderPlantedSeed(
     }
     
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
     
     // Apply subtle shadow effect
     ctx.shadowColor = 'rgba(0, 0, 0, 0.3)';

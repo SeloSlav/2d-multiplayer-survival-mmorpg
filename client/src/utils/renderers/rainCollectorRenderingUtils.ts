@@ -1,10 +1,14 @@
 import { RainCollector } from '../../generated/types';
-import reedRainCollectorImage from '../../assets/doodads/reed_rain_collector.png';
-import alkWaterReservoirImage from '../../assets/doodads/alk_water_reservoir.png';
+import originalReedRainCollectorImage from '../../assets/doodads/reed_rain_collector.png';
+import originalAlkWaterReservoirImage from '../../assets/doodads/alk_water_reservoir.png';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
 import { isCompoundMonument } from '../../config/compoundBuildings';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const reedRainCollectorImage = getPaintedScenerySource('reed_rain_collector') ?? originalReedRainCollectorImage;
+const alkWaterReservoirImage = getPaintedScenerySource('alk_water_reservoir') ?? originalAlkWaterReservoirImage;
 
 // --- Constants ---
 export const RAIN_COLLECTOR_WIDTH = 256;  // 256x256 sprite (matches beehive)
@@ -25,6 +29,7 @@ const clientRainCollectorShakeStartTimes = new Map<string, number>(); // rainCol
 const lastKnownServerRainCollectorShakeTimes = new Map<string, number>();
 
 const rainCollectorConfig: GroundEntityConfig<RainCollector> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
             return null;

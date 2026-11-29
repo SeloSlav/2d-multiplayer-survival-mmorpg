@@ -1,7 +1,10 @@
 import { SleepingBag } from '../../generated/types';
-import sleepingBagImageSrc from '../../assets/doodads/sleeping_bag.png';
+import originalSleepingBagImageSrc from '../../assets/doodads/sleeping_bag.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const sleepingBagImageSrc = getPaintedScenerySource('sleeping_bag') ?? originalSleepingBagImageSrc;
 
 // --- Constants ---
 export const SLEEPING_BAG_WIDTH = 96;
@@ -10,6 +13,7 @@ const SHAKE_DURATION_MS = 150;
 const SHAKE_INTENSITY_PX = 6;
 
 const sleepingBagConfig: GroundEntityConfig<SleepingBag> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
             return null;

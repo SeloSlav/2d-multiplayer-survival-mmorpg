@@ -38,6 +38,7 @@ import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils'; 
 import { applyStandardDropShadow } from './shadowUtils'; // Import new shadow util
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { imageManager } from './imageManager'; // Import image manager
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // Define constants for tree rendering
 const TARGET_TREE_WIDTH_PX = 480; // Target width on screen (base size for tallest tree - Sitka Spruce)
@@ -160,7 +161,7 @@ function cutOutCanopyRegion(
     shakeOffsetX: number = 0,
     shakeOffsetY: number = 0
 ): void {
-    const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree);
+    const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree.treeType);
     const img = imageManager.getImage(imageSource);
     
     if (!img || img.naturalWidth === 0) return;
@@ -248,7 +249,7 @@ export function renderTreeCanopyShadowsOverlay(
             if (tree.health === 0 && !tree.respawnAt) continue;
             const isFalling = isTreeFalling ? isTreeFalling(treeId) : false;
             if (isFalling) continue;
-            const { targetWidth } = getCachedTreeTypeInfo(tree);
+            const { targetWidth } = getCachedTreeTypeInfo(tree.treeType);
             drawCanopyShadow(ctx, tree.posX, tree.posY, targetWidth, 0, 0, true);
         }
         return;
@@ -276,7 +277,7 @@ export function renderTreeCanopyShadowsOverlay(
         const isFalling = isTreeFalling ? isTreeFalling(treeId) : false;
         if (isFalling) continue;
         
-        const { targetWidth } = getCachedTreeTypeInfo(tree);
+        const { targetWidth } = getCachedTreeTypeInfo(tree.treeType);
         
         // Calculate shake offsets for shadow synchronization
         let shakeOffsetX = 0;
@@ -937,105 +938,47 @@ export function cleanupTreeImpactEffect(treeId: string): void {
     activeTreeImpacts.delete(treeId);
 }
 
-// PERFORMANCE: Cache tree type results to avoid repeated runtime checks
-const treeTypeCache = new Map<string, { imageSource: string; targetWidth: number }>();
+const treeVariants = {
+    SiberianBirch: [birchImage, 320],
+    SitkaAlder: [beachBirchImage, 360],
+    SitkaAlder2: [beachBirchImage2, 360],
+    SitkaSpruce: [sitkaSpruceImage, TARGET_TREE_WIDTH_PX],
+    MountainHemlock: [mountainHemlockImage, 400],
+    MountainHemlock2: [mountainHemlockImage2, 560],
+    DwarfPine: [dwarfPineImage, 280],
+    MountainHemlockSnow: [mountainHemlockSnowImage, 360],
+    ArcticWillow: [arcticWillowImage, 240],
+    KrummholzSpruce: [krummholzSpruceImage, 300],
+    CrabAppleTree: [crabAppleTreeImage, 300],
+    HazelnutTree: [hazelnutTreeImage, 300],
+    RowanberryTree: [rowanberryTreeImage, 340],
+    OliveTree: [oliveTreeImage, 320],
+} satisfies Record<Tree['treeType']['tag'], [string, number]>;
 
-// PERFORMANCE: Helper to get cached tree type info
-function getCachedTreeTypeInfo(entity: Tree): { imageSource: string; targetWidth: number } {
-    const treeTypeKey = typeof entity.treeType === 'object' && entity.treeType !== null && 'tag' in entity.treeType
-        ? (entity.treeType as any).tag
-        : entity.treeType;
-    
-    let cached = treeTypeCache.get(treeTypeKey);
-    if (!cached) {
-        // Calculate once and cache
-        let imageSource: string;
-        let targetWidth: number;
-        
-        switch (treeTypeKey) {
-            // Deciduous trees
-            case 'SiberianBirch':
-                imageSource = birchImage;
-                targetWidth = 320; // 33% shorter than Sitka Spruce
-                break;
-            case 'SitkaAlder':
-                imageSource = beachBirchImage;
-                targetWidth = 360; // 25% shorter than Sitka Spruce
-                break;
-            case 'SitkaAlder2':
-                imageSource = beachBirchImage2;
-                targetWidth = 360; // Same size as SitkaAlder variant A
-                break;
-            // Conifer trees
-            case 'SitkaSpruce':
-                imageSource = sitkaSpruceImage;
-                targetWidth = 480; // Full size (same as old uniform height)
-                break;
-            case 'MountainHemlock':
-                imageSource = mountainHemlockImage;
-                targetWidth = 400; // 17% shorter than Sitka Spruce
-                break;
-            case 'MountainHemlock2':
-                imageSource = mountainHemlockImage2;
-                targetWidth = 560; // Largest conifer in the game (larger than Sitka Spruce)
-                break;
-            case 'DwarfPine':
-                imageSource = dwarfPineImage;
-                targetWidth = 280; // 42% shorter - stunted alpine tree
-                break;
-            case 'MountainHemlockSnow':
-                imageSource = mountainHemlockSnowImage;
-                targetWidth = 360; // 25% shorter - snow-covered alpine hemlock
-                break;
-            case 'ArcticWillow':
-                imageSource = arcticWillowImage;
-                targetWidth = 240; // 50% shorter - short tundra shrub-tree
-                break;
-            case 'KrummholzSpruce':
-                imageSource = krummholzSpruceImage;
-                targetWidth = 300; // Twisted wind-sculpted spruce, medium size
-                break;
-            // Fruit/Nut trees (Crab Apple, Hazelnut, Rowanberry, Olive - all have falling animation)
-            case 'CrabAppleTree':
-                imageSource = crabAppleTreeImage;
-                targetWidth = 300; // Small fruit tree
-                break;
-            case 'HazelnutTree':
-                imageSource = hazelnutTreeImage;
-                targetWidth = 300; // Small shrub-tree for nuts
-                break;
-            case 'RowanberryTree':
-                imageSource = rowanberryTreeImage;
-                targetWidth = 340; // Large mountain ash tree
-                break;
-            case 'OliveTree':
-                imageSource = oliveTreeImage;
-                targetWidth = 320; // GMO olive cultivar - compact fruit tree
-                break;
-            default:
-                // Fallback for any unknown tree type (ensures falling animation still works)
-                if (process.env.NODE_ENV === 'development' && treeTypeKey) {
-                    console.warn(`[TreeRendering] Unknown tree type "${treeTypeKey}" - using Sitka Spruce fallback`);
-                }
-                imageSource = sitkaSpruceImage;
-                targetWidth = TARGET_TREE_WIDTH_PX;
-        }
-        
-        cached = { imageSource, targetWidth };
-        treeTypeCache.set(treeTypeKey, cached);
-    }
-    
-    return cached;
+const treeTypeInfo = new Map(Object.entries(treeVariants).map(([tag, [fallback, targetWidth]]) => [
+    tag,
+    { imageSource: getPaintedScenerySource(tag) ?? fallback, targetWidth },
+]));
+const defaultTreeType = treeTypeInfo.get('SitkaSpruce')!;
+
+function getCachedTreeTypeInfo(treeType: Tree['treeType']): { imageSource: string; targetWidth: number } {
+    const tag = typeof treeType === 'string' ? treeType : treeType?.tag;
+    return treeTypeInfo.get(tag) ?? defaultTreeType;
+}
+
+export function getTreeSpriteSource(treeType: Tree['treeType']): string {
+    return getCachedTreeTypeInfo(treeType).imageSource;
 }
 
 // Define the configuration for rendering trees
 const treeConfig: GroundEntityConfig<Tree> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
-        return getCachedTreeTypeInfo(entity).imageSource;
+        return getTreeSpriteSource(entity.treeType);
     },
 
     getTargetDimensions: (img, entity) => {
-        const { targetWidth } = getCachedTreeTypeInfo(entity);
+        const { targetWidth } = getCachedTreeTypeInfo(entity.treeType);
         const scaleFactor = targetWidth / img.naturalWidth;
         return {
             width: targetWidth,
@@ -1226,22 +1169,7 @@ const treeConfig: GroundEntityConfig<Tree> = {
     fallbackColor: 'darkgreen',
 };
 
-// Preload using the imported URL
-imageManager.preloadImage(birchImage);
-imageManager.preloadImage(mountainHemlockImage);
-imageManager.preloadImage(mountainHemlockImage2);
-imageManager.preloadImage(sitkaSpruceImage);
-imageManager.preloadImage(beachBirchImage);
-imageManager.preloadImage(beachBirchImage2);
-imageManager.preloadImage(dwarfPineImage);
-imageManager.preloadImage(arcticWillowImage);
-imageManager.preloadImage(mountainHemlockSnowImage);
-imageManager.preloadImage(krummholzSpruceImage);
-// Fruit/Nut trees
-imageManager.preloadImage(crabAppleTreeImage);
-imageManager.preloadImage(hazelnutTreeImage);
-imageManager.preloadImage(rowanberryTreeImage);
-imageManager.preloadImage(oliveTreeImage);
+treeTypeInfo.forEach(({ imageSource }) => imageManager.preloadImage(imageSource));
 
 // Refactored rendering function
 export function renderTree(
@@ -1271,7 +1199,7 @@ export function renderTree(
     
     if (localPlayerPosition && !onlyDrawShadow) {
         // Get actual tree dimensions from cached info and image
-        const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree);
+        const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree.treeType);
         const img = imageManager.getImage(imageSource);
         
         // Calculate actual tree visual dimensions
@@ -1372,7 +1300,7 @@ function renderFallingTree(
     cycleProgress: number,
     skipShadow: boolean
 ) {
-    const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree);
+    const { imageSource, targetWidth } = getCachedTreeTypeInfo(tree.treeType);
     const img = imageManager.getImage(imageSource);
     
     if (!img) return;
@@ -1437,6 +1365,7 @@ function renderFallingTree(
     
     // Draw the falling tree (with rotation)
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
     
     // Translate to tree base position (pivot point)
     ctx.translate(tree.posX, tree.posY);

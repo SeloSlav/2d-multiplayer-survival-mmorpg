@@ -20,6 +20,7 @@
 
 import { gameConfig, DEEP_SEA_EDGE_TILES } from '../../config/gameConfig';
 import type { WorldTile } from '../../generated/types';
+import { PAINTERLY_TERRAIN_URLS, drawTerrainTexture, registerPaintedTerrainImage } from '../../engine/presentation/world2d/painterlyTerrain';
 import { 
     getDualGridTileInfoMultiLayer, 
     getAllTransitionTilesets, 
@@ -37,12 +38,14 @@ import { isWaterTileTag } from '../tileTypeGuards';
 import { getProceduralBlendCornerWeights } from './dualGridCornerBlend';
 import {
     getProceduralBlendConfig,
+    getProceduralBlendPair,
     getProceduralTransitionKeys,
 } from './dualGridProceduralBlendRegistry';
 import {
     initProceduralDualGridBlendWebGL,
     renderProceduralDualGridLayer,
     renderProceduralDualGridLayerFallback,
+    renderProceduralTerrainJunction,
 } from './dualGridProceduralBlendWebGL';
 
 const UNDERWATER_LAND_TEXTURE_KEY = 'UnderwaterLand_base';
@@ -137,19 +140,15 @@ export class ProceduralWorldRenderer {
     }
     
     private async preloadTileAssets() {
-        const promises: Promise<void>[] = [];
+        const promises: Promise<unknown>[] = [];
         
-        // Load base textures for all tile types
-        const tileTypes = ['Grass', 'Dirt', 'DirtRoad', 'Sea', 'DeepSea', 'Beach', 'Sand', 'HotSpringWater', 
-                          'Quarry', 'Asphalt', 'Forest', 'Tundra', 'Alpine', 'TundraGrass'];
-        
-        tileTypes.forEach((tileType) => {
-            const texturePath = getTileBaseTexturePath(tileType);
-            promises.push(
-                this.loadImage(texturePath, `${tileType}_base`)
-                    .catch(() => {})
-            );
-        });
+        // Both the base pass and procedural transitions use these same images.
+        for (const [tileType, src] of Object.entries(PAINTERLY_TERRAIN_URLS)) {
+            const key = `${tileType}_base`;
+            promises.push(this.loadImage(src, key)
+                .then(registerPaintedTerrainImage)
+                .catch(() => this.loadImage(getTileBaseTexturePath(tileType), key).catch(() => {})));
+        }
 
         // Load all transition tilesets from Dual Grid config
         const transitionTilesets = getAllTransitionTilesets();
@@ -175,7 +174,7 @@ export class ProceduralWorldRenderer {
         }
     }
     
-    private loadImage(src: string, key: string): Promise<void> {
+    private loadImage(src: string, key: string): Promise<HTMLImageElement> {
         return new Promise((resolve, reject) => {
             const img = new Image();
             img.onload = async () => {
@@ -187,7 +186,7 @@ export class ProceduralWorldRenderer {
                     }
                 }
                 this.tileCache.images.set(key, img);
-                resolve();
+                resolve(img);
             };
             img.onerror = () => {
                 reject(new Error(`Failed to load image ${key}`));
@@ -454,8 +453,6 @@ export class ProceduralWorldRenderer {
         const transitions = this.getTransitionInfo(logicalX, logicalY);
         if (transitions.length === 0) return;
 
-        const pixelX = Math.floor((logicalX + 0.5) * tileSize);
-        const pixelY = Math.floor((logicalY + 0.5) * tileSize);
         const pixelSize = Math.floor(tileSize) + 1;
         // Anchor the overdrawn dual-grid quad to the logical tile boundary so its
         // extra coverage expands east/south like the base tile pass, not north/west.
@@ -543,7 +540,7 @@ export class ProceduralWorldRenderer {
             if (!isSnorkeling && isEdgeZone) {
                 const deepSeaImg = this.tileCache.images.get('DeepSea_base');
                 if (deepSeaImg && deepSeaImg.complete && deepSeaImg.naturalHeight !== 0) {
-                    ctx.drawImage(deepSeaImg, pixelX, pixelY, pixelSize, pixelSize);
+                    drawTerrainTexture(ctx, deepSeaImg, pixelX, pixelY, pixelSize, tileSize);
                 } else {
                     ctx.fillStyle = '#0a1628';
                     ctx.fillRect(pixelX, pixelY, pixelSize, pixelSize);
@@ -601,7 +598,7 @@ export class ProceduralWorldRenderer {
         if (isSnorkeling && tileTypeName === 'HotSpringWater') {
             const underwaterImg = this.tileCache.images.get(UNDERWATER_HOT_SPRING_TEXTURE_KEY);
             if (underwaterImg && underwaterImg.complete && underwaterImg.naturalHeight !== 0) {
-                ctx.drawImage(underwaterImg, pixelX, pixelY, pixelSize, pixelSize);
+                drawTerrainTexture(ctx, underwaterImg, pixelX, pixelY, pixelSize, tileSize);
             } else {
                 ctx.fillStyle = UNDERWATER_HOT_SPRING_FALLBACK_COLOR;
                 ctx.fillRect(pixelX, pixelY, pixelSize, pixelSize);
@@ -616,7 +613,7 @@ export class ProceduralWorldRenderer {
         const image = this.tileCache.images.get(`${baseTextureKey}_base`);
         
         if (image && image.complete && image.naturalHeight !== 0) {
-            ctx.drawImage(image, pixelX, pixelY, pixelSize, pixelSize);
+            drawTerrainTexture(ctx, image, pixelX, pixelY, pixelSize, tileSize);
         } else {
             // Fallback to solid color
             this.renderFallbackTile(ctx, tile, pixelX, pixelY, pixelSize);
@@ -730,24 +727,9 @@ export class ProceduralWorldRenderer {
                 continue;
             }
 
-            const { clipCorners, flipHorizontal, flipVertical } = tileInfo;
-            const needsTransform = flipHorizontal || flipVertical;
-
             ctx.save();
 
-            if (needsTransform) {
-                const centerX = destX + pixelSize / 2;
-                const centerY = destY + pixelSize / 2;
-                ctx.translate(centerX, centerY);
-                if (flipHorizontal) {
-                    ctx.scale(-1, 1);
-                }
-                if (flipVertical) {
-                    ctx.scale(1, -1);
-                }
-                ctx.translate(-centerX, -centerY);
-            }
-
+            const { clipCorners } = tileInfo;
             if (clipCorners && clipCorners.length > 0) {
                 ctx.beginPath();
                 for (const corner of clipCorners) {
@@ -799,18 +781,15 @@ export class ProceduralWorldRenderer {
         }
     }
     
-    /**
-     * Render Dual Grid transition tile at half-tile offset position.
-     * This is the second pass - smooth transitions between terrain types.
-     * 
-     * In Dual Grid, the rendered tile at (x, y) straddles 4 logical tiles:
-     * - TL: (x, y)
-     * - TR: (x+1, y)
-     * - BL: (x, y+1)
-     * - BR: (x+1, y+1)
-     * 
-     * The rendered tile is drawn at pixel position (x + 0.5, y + 0.5) * tileSize
-     */
+    private getJunctionCorner(x: number, y: number) {
+        const tag = this.tileCache.tiles.get(`${x}_${y}`)?.tileType?.tag;
+        if (!tag) return null;
+        const terrain = tag === 'Tilled' ? 'Dirt' : tag === 'Sand' ? 'Beach' : tag;
+        const image = this.tileCache.images.get(`${terrain}_base`);
+        return image ? { terrain, image } : null;
+    }
+
+    /** A surface quad spans the centers of its four neighboring world tiles. */
     private renderDualGridTransition(
         ctx: CanvasRenderingContext2D,
         logicalX: number,
@@ -818,253 +797,53 @@ export class ProceduralWorldRenderer {
         tileSize: number,
         showDebugOverlay: boolean = false
     ) {
-        // Get ALL Dual Grid transition layers (handles 3+ terrain junctions)
-        const transitions = this.getTransitionInfo(logicalX, logicalY);
-        
-        // If no transitions needed (all corners same terrain), skip
-        if (transitions.length === 0) {
-            return;
+        const tl = this.getJunctionCorner(logicalX, logicalY);
+        const tr = this.getJunctionCorner(logicalX + 1, logicalY);
+        const bl = this.getJunctionCorner(logicalX, logicalY + 1);
+        const br = this.getJunctionCorner(logicalX + 1, logicalY + 1);
+        if (!tl || !tr || !bl || !br) return;
+        const corners = [tl, tr, bl, br] as const;
+        const second = corners.find(corner => corner.terrain !== tl.terrain);
+        if (!second) return;
+
+        const x = Math.floor((logicalX + 0.5) * tileSize);
+        const y = Math.floor((logicalY + 0.5) * tileSize);
+        const size = Math.floor(tileSize);
+
+        const hasJunction = corners.some(corner => corner.terrain !== tl.terrain && corner.terrain !== second.terrain);
+        if (hasJunction) {
+            const junction = renderProceduralTerrainJunction(corners, x, y, size, tileSize);
+            if (junction) ctx.drawImage(junction, x, y);
+        } else {
+            const terrainB = getProceduralBlendPair(tl.terrain, second.terrain)?.terrainB
+                ?? (tl.terrain < second.terrain ? second.terrain : tl.terrain);
+            const [a, b] = tl.terrain === terrainB ? [second, tl] : [tl, second];
+            const args = {
+                imageA: a.image,
+                imageB: b.image,
+                cornerWeightsB: {
+                    tl: Number(tl.terrain === terrainB), tr: Number(tr.terrain === terrainB),
+                    bl: Number(bl.terrain === terrainB), br: Number(br.terrain === terrainB),
+                },
+                worldOriginX: x,
+                worldOriginY: y,
+                pixelSize: size,
+                tileSize,
+            };
+            const webgl = initProceduralDualGridBlendWebGL();
+            const layer = (webgl ? renderProceduralDualGridLayer(webgl, args) : null)
+                ?? renderProceduralDualGridLayerFallback(args);
+            if (layer) ctx.drawImage(layer, x, y);
         }
-        
-        // Calculate pixel position with half-tile offset
-        // The Dual Grid tile renders centered between 4 logical tiles
-        const pixelX = Math.floor((logicalX + 0.5) * tileSize);
-        const pixelY = Math.floor((logicalY + 0.5) * tileSize);
-        const pixelSize = Math.floor(tileSize) + 1;
-        // Anchor the overdrawn dual-grid quad to the logical tile boundary so its
-        // extra coverage expands east/south like the base tile pass, not north/west.
-        const destX = Math.floor(logicalX * tileSize);
-        const destY = Math.floor(logicalY * tileSize);
-        const halfSize = Math.floor(pixelSize / 2);
-        const remainderSize = pixelSize - halfSize;
-        
-        // Render each transition layer from bottom to top
-        for (const tileInfo of transitions) {
-            const proceduralConfig = getProceduralBlendConfig(tileInfo);
-            if (proceduralConfig) {
-                const imageA = this.tileCache.images.get(proceduralConfig.textureKeyA);
-                const imageB = this.tileCache.images.get(proceduralConfig.textureKeyB);
-                const cornerWeightsB = getProceduralBlendCornerWeights(tileInfo, proceduralConfig);
-                const webglCtx = initProceduralDualGridBlendWebGL();
 
-                if (
-                    imageA &&
-                    imageB &&
-                    imageA.complete &&
-                    imageB.complete &&
-                    imageA.naturalHeight !== 0 &&
-                    imageB.naturalHeight !== 0 &&
-                    cornerWeightsB
-                ) {
-                    const proceduralCanvas =
-                        (webglCtx
-                            ? renderProceduralDualGridLayer(webglCtx, {
-                                imageA,
-                                imageB,
-                                cornerWeightsB,
-                                worldOriginX: destX,
-                                worldOriginY: destY,
-                                pixelSize,
-                                tileSize,
-                            })
-                            : null) ??
-                        renderProceduralDualGridLayerFallback({
-                            imageA,
-                            imageB,
-                            cornerWeightsB,
-                            worldOriginX: destX,
-                            worldOriginY: destY,
-                            pixelSize,
-                            tileSize,
-                        });
-
-                    if (proceduralCanvas) {
-                        const { clipCorners, flipHorizontal, flipVertical } = tileInfo;
-                        const needsTransform = flipHorizontal || flipVertical;
-
-                        ctx.save();
-
-                        if (needsTransform) {
-                            const centerX = destX + pixelSize / 2;
-                            const centerY = destY + pixelSize / 2;
-
-                            ctx.translate(centerX, centerY);
-                            if (flipHorizontal) {
-                                ctx.scale(-1, 1);
-                            }
-                            if (flipVertical) {
-                                ctx.scale(1, -1);
-                            }
-                            ctx.translate(-centerX, -centerY);
-                        }
-
-                        if (clipCorners && clipCorners.length > 0) {
-                            ctx.beginPath();
-                            for (const corner of clipCorners) {
-                                switch (corner) {
-                                    case 'TL':
-                                        ctx.rect(destX, destY, halfSize, halfSize);
-                                        break;
-                                    case 'TR':
-                                        ctx.rect(destX + halfSize, destY, remainderSize, halfSize);
-                                        break;
-                                    case 'BL':
-                                        ctx.rect(destX, destY + halfSize, halfSize, remainderSize);
-                                        break;
-                                    case 'BR':
-                                        ctx.rect(destX + halfSize, destY + halfSize, remainderSize, remainderSize);
-                                        break;
-                                }
-                            }
-                            ctx.clip();
-                        }
-
-                        ctx.drawImage(
-                            proceduralCanvas,
-                            0,
-                            0,
-                            proceduralCanvas.width,
-                            proceduralCanvas.height,
-                            destX,
-                            destY,
-                            pixelSize,
-                            pixelSize
-                        );
-
-                        ctx.restore();
-                        continue;
-                    }
-                }
-
-                continue;
-            }
-
-            // Get the tileset image for this transition
-            const transitionKey = `${tileInfo.primaryTerrain}_${tileInfo.secondaryTerrain}`;
-            let tilesetImg = this.tileCache.images.get(`transition_${transitionKey}`);
-            
-            // Try reversed key if not found
-            if (!tilesetImg || !tilesetImg.complete) {
-                const reversedKey = `${tileInfo.secondaryTerrain}_${tileInfo.primaryTerrain}`;
-                tilesetImg = this.tileCache.images.get(`transition_${reversedKey}`);
-            }
-            
-            // If tileset not found, skip this layer
-            if (!tilesetImg || !tilesetImg.complete || tilesetImg.naturalHeight === 0) {
-                continue;
-            }
-            
-            // Get sprite coordinates from Dual Grid lookup
-            const { spriteCoords, clipCorners, flipHorizontal, flipVertical } = tileInfo;
-            
-            // Apply transformations if flipping is needed
-            const needsTransform = flipHorizontal || flipVertical;
-            
+        if (showDebugOverlay) {
             ctx.save();
-            
-            if (needsTransform) {
-                // Move to center of destination, apply flip, then move back
-                const centerX = destX + pixelSize / 2;
-                const centerY = destY + pixelSize / 2;
-                
-                ctx.translate(centerX, centerY);
-                if (flipHorizontal) {
-                    ctx.scale(-1, 1);
-                }
-                if (flipVertical) {
-                    ctx.scale(1, -1);
-                }
-                ctx.translate(-centerX, -centerY);
-            }
-            
-            if (clipCorners && clipCorners.length > 0) {
-                // Corner clipping mode: only render specified corners
-                // This is used for 3+ terrain junctions where upper layers
-                // should only show where their higherTerrain actually exists
-                
-                // Create clipping path for specified corners
-                ctx.beginPath();
-                for (const corner of clipCorners) {
-                    switch (corner) {
-                        case 'TL':
-                            ctx.rect(destX, destY, halfSize, halfSize);
-                            break;
-                        case 'TR':
-                            ctx.rect(destX + halfSize, destY, remainderSize, halfSize);
-                            break;
-                        case 'BL':
-                            ctx.rect(destX, destY + halfSize, halfSize, remainderSize);
-                            break;
-                        case 'BR':
-                            ctx.rect(destX + halfSize, destY + halfSize, remainderSize, remainderSize);
-                            break;
-                    }
-                }
-                ctx.clip();
-            }
-            
-            // Draw the tile (clipping will mask it if clipCorners is set)
-            ctx.drawImage(
-                tilesetImg,
-                Math.floor(spriteCoords.x), Math.floor(spriteCoords.y),
-                Math.floor(spriteCoords.width), Math.floor(spriteCoords.height),
-                destX, destY,
-                Math.floor(pixelSize), Math.floor(pixelSize)
-            );
-
-            ctx.restore();
-        }
-        
-        // Debug overlay - show info for the TOP layer only
-        if (showDebugOverlay && transitions.length > 0) {
-            const topLayer = transitions[transitions.length - 1];
-            
-            ctx.save();
-            
-            // Draw tile boundary rectangle
             ctx.strokeStyle = 'rgba(255, 0, 0, 0.8)';
-            ctx.lineWidth = 2;
-            ctx.strokeRect(pixelX - pixelSize/2, pixelY - pixelSize/2, pixelSize, pixelSize);
-            
-            // Draw dual grid index - large, bold, black with white outline
-            ctx.font = 'bold 24px monospace';
-            ctx.textAlign = 'center';
-            ctx.textBaseline = 'middle';
-            
-            // White outline for visibility
-            ctx.strokeStyle = 'white';
-            ctx.lineWidth = 4;
-            ctx.strokeText(`${topLayer.dualGridIndex}`, pixelX, pixelY);
-            
-            // Black fill
-            ctx.fillStyle = 'black';
-            ctx.fillText(`${topLayer.dualGridIndex}`, pixelX, pixelY);
-            
-            // Show layer count if multi-layer (L suffix with count)
-            if (transitions.length > 1) {
-                ctx.font = 'bold 12px monospace';
-                ctx.strokeStyle = 'white';
-                ctx.lineWidth = 2;
-                ctx.strokeText(`L${transitions.length}`, pixelX + 20, pixelY - 15);
-                ctx.fillStyle = 'cyan';
-                ctx.fillText(`L${transitions.length}`, pixelX + 20, pixelY - 15);
-            }
-            
-            // Also show if reversed (R suffix)
-            if (topLayer.isReversedTileset) {
-                ctx.font = 'bold 12px monospace';
-                ctx.strokeStyle = 'white';
-                ctx.lineWidth = 2;
-                const rX = transitions.length > 1 ? pixelX - 20 : pixelX + 20;
-                ctx.strokeText('R', rX, pixelY - 15);
-                ctx.fillStyle = 'red';
-                ctx.fillText('R', rX, pixelY - 15);
-            }
-            
+            ctx.strokeRect(x, y, size, size);
             ctx.restore();
         }
     }
-    
+
     /**
      * Render underwater→sea transitions when snorkeling.
      * This shows a feathered edge between the dark underwater area (land from below) and the sea.

@@ -526,7 +526,8 @@ function drawUnderwaterShadow(
   centerY: number,
   spriteWidth: number,
   spriteHeight: number,
-  isOverDeepSea: boolean = false
+  isOverDeepSea: boolean = false,
+  sourceFrame?: { width: number; height: number },
 ): void {
   // Reuse module-level canvas for sprite extraction (avoids per-frame allocation)
   _uwShadowCanvas.width = gameConfig.spriteWidth;
@@ -539,7 +540,7 @@ function drawUnderwaterShadow(
   // Draw just the current sprite frame to the temporary canvas
   _uwShadowCtx.drawImage(
     spriteImage,
-    sx, sy, gameConfig.spriteWidth, gameConfig.spriteHeight, // Source: specific frame from spritesheet
+    sx, sy, sourceFrame?.width ?? gameConfig.spriteWidth, sourceFrame?.height ?? gameConfig.spriteHeight,
     0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight    // Destination: full temporary canvas
   );
   
@@ -607,7 +608,8 @@ export function renderUnderwaterShadowIfOverWater(
   spriteSy: number,
   waterTileLookup: Map<string, boolean>,
   seaTransitionTileLookup?: Map<string, boolean>,
-  isPlayerOverDeepSea: boolean = false
+  isPlayerOverDeepSea: boolean = false,
+  sourceFrame?: { width: number; height: number },
 ): void {
   const drawWidth = gameConfig.playerSpriteWidth;
   const drawHeight = gameConfig.playerSpriteHeight;
@@ -630,7 +632,8 @@ export function renderUnderwaterShadowIfOverWater(
       spriteBaseY,
       drawWidth,
       drawHeight,
-      isPlayerOverDeepSea
+      isPlayerOverDeepSea,
+      sourceFrame,
     );
   }
 }
@@ -647,7 +650,8 @@ export function drawUnderwaterShadowOnly(
   spriteDrawY: number,
   spriteWidth: number = gameConfig.playerSpriteWidth,
   spriteHeight: number = gameConfig.playerSpriteHeight,
-  isOverDeepSea: boolean = false
+  isOverDeepSea: boolean = false,
+  sourceFrame?: { width: number; height: number },
 ): void {
   const centerX = spriteDrawX + spriteWidth / 2;
   const centerY = spriteDrawY + spriteHeight / 2;
@@ -660,7 +664,8 @@ export function drawUnderwaterShadowOnly(
     centerY,
     spriteWidth,
     spriteHeight,
-    isOverDeepSea
+    isOverDeepSea,
+    sourceFrame,
   );
 }
 

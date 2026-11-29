@@ -8,6 +8,7 @@
 import { gameConfig } from '../../config/gameConfig';
 import type { WorldTile } from '../../generated/types';
 import { getDualGridTileInfoMultiLayer } from '../dualGridAutotile';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // ============================================================================
 // Configuration Types
@@ -177,9 +178,6 @@ export class TileDoodadRenderer {
     // Tracks initialization state
     private isInitialized = false;
     
-    // Track which folders have no images (to avoid repeated warnings)
-    private emptyFolders: Set<string> = new Set();
-
     // Static terrain doodads are ideal for a padded viewport cache: rebuild only
     // when the visible tile window, snorkel mode, or tile data changes.
     private viewportCache: DoodadViewportCache | null = null;
@@ -192,32 +190,20 @@ export class TileDoodadRenderer {
      * Preload all doodad images from all configured folders
      */
     private async preloadAllImages(): Promise<void> {
-        const loadPromises: Promise<void>[] = [];
-        
-        for (const [folder, globResult] of Object.entries(FOLDER_TO_GLOB)) {
-            const imagePaths = Object.values(globResult).map(module => module.default);
-            
-            if (imagePaths.length === 0) {
-                this.emptyFolders.add(folder);
-                continue;
-            }
-            
-            const folderImages: HTMLImageElement[] = [];
-            
-            for (const imagePath of imagePaths) {
-                const promise = this.loadImage(imagePath).then(img => {
-                    if (img) {
-                        folderImages.push(img);
-                    }
-                });
-                loadPromises.push(promise);
-            }
-            
-            this.imageCache.set(folder, folderImages);
-        }
-        
         try {
-            await Promise.all(loadPromises);
+            await Promise.all(Object.entries(FOLDER_TO_GLOB).map(async ([folder, paths]) => {
+                const entries = Object.keys(paths).sort();
+                if (entries.length === 0) return;
+
+                // Keep the order independent of decode timing so a tile picks the same art for each client.
+                const images = await Promise.all(entries.map(async path => {
+                    const name = path.slice(path.lastIndexOf('/') + 1, -4);
+                    const paintedSource = getPaintedScenerySource(name);
+                    const painted = paintedSource ? await this.loadImage(paintedSource) : null;
+                    return painted ?? await this.loadImage(paths[path].default);
+                }));
+                this.imageCache.set(folder, images.filter(image => image !== null));
+            }));
             this.isInitialized = true;
             
             // Log loaded images count per folder
@@ -316,6 +302,8 @@ export class TileDoodadRenderer {
     ): TileDoodadProfilerTimings {
         const timings = createEmptyTileDoodadProfilerTimings();
         const { tileSize } = gameConfig;
+        const previousSmoothing = ctx.imageSmoothingEnabled;
+        ctx.imageSmoothingEnabled = true;
 
         for (let y = startTileY; y < endTileY; y++) {
             for (let x = startTileX; x < endTileX; x++) {
@@ -394,6 +382,7 @@ export class TileDoodadRenderer {
             }
         }
 
+        ctx.imageSmoothingEnabled = previousSmoothing;
         return timings;
     }
 
@@ -459,7 +448,6 @@ export class TileDoodadRenderer {
 
         cacheCtx.setTransform(1, 0, 0, 1, 0, 0);
         cacheCtx.clearRect(0, 0, canvas.width, canvas.height);
-        cacheCtx.imageSmoothingEnabled = false;
         cacheCtx.save();
         cacheCtx.translate(-paddedStartTileX * tileSize, -paddedStartTileY * tileSize);
         const rebuildTimings = this.renderVisibleDoodads(

@@ -4,6 +4,7 @@ import { HarvestableResource } from '../../generated/types';
 import { ResourceType, getResourceType } from '../../types/resourceTypes';
 import { drawDynamicGroundShadow } from './shadowUtils';
 import { RESOURCE_IMAGE_SOURCES } from './resourceImageConfigs';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // Resource-specific configuration interface
 export interface ResourceConfig {
@@ -50,7 +51,7 @@ const DEFAULT_RESOURCE_CONFIG: Omit<ResourceConfig, 'imageSource'> = {
 export const RESOURCE_CONFIGS: Record<ResourceType, ResourceConfig> = Object.keys(RESOURCE_IMAGE_SOURCES).reduce((configs, resourceType) => {
   configs[resourceType as ResourceType] = {
     ...DEFAULT_RESOURCE_CONFIG,
-    imageSource: RESOURCE_IMAGE_SOURCES[resourceType as ResourceType]
+    imageSource: getPaintedScenerySource(resourceType) ?? RESOURCE_IMAGE_SOURCES[resourceType as ResourceType]
   };
   return configs;
 }, {} as Record<ResourceType, ResourceConfig>);
@@ -154,6 +155,7 @@ export function createResourceGroundConfig(resourceType: ResourceType): GroundEn
   const config = getResourceConfig(resourceType);
   
   return {
+    imageSmoothing: Boolean(getPaintedScenerySource(resourceType)),
     getImageSource: (entity) => {
       // Don't render if respawning (respawnAt > 0 means entity is destroyed/harvested)
       if (entity.respawnAt && entity.respawnAt.microsSinceUnixEpoch !== 0n) return null;

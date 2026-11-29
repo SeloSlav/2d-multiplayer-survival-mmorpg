@@ -59,6 +59,7 @@ import { DbConnection } from '../../generated';
 import type { PlayerCorpse as SpacetimeDBPlayerCorpse } from '../../generated/types';
 import { gameConfig, JUMP_DURATION_MS, JUMP_HEIGHT_PX } from '../../config/gameConfig';
 import { COMPOUND_BUILDINGS, isCompoundMonument } from '../../config/compoundBuildings';
+import { PROJECTILE_SOURCE_PLAYER } from '../../config/projectileConstants';
 import type { CompoundBuildingEntity, YSortedEntityType } from '../../engine/runtime/entityFilteringRuntime';
 import { InterpolatedGrassData } from '../../engine/runtime/grassInterpolationRuntime';
 
@@ -68,7 +69,10 @@ import { renderStone, renderStoneDestructionEffects, renderStoneHitEffects } fro
 import { renderRuneStone } from './runeStoneRenderingUtils';
 import { renderCairn } from './cairnRenderingUtils';
 import { renderWoodenStorageBox, BOX_TYPE_COMPOST, BOX_TYPE_TANNING_RACK, BOX_TYPE_REFRIGERATOR, BOX_TYPE_REPAIR_BENCH, BOX_TYPE_COOKING_STATION, BOX_TYPE_SCARECROW, BOX_TYPE_MILITARY_RATION, BOX_TYPE_MILITARY_CRATE, BOX_TYPE_MINE_CART, BOX_TYPE_FISH_TRAP, BOX_TYPE_WILD_BEEHIVE, BOX_TYPE_PLAYER_BEEHIVE } from './woodenStorageBoxRenderingUtils';
-import { renderEquippedItem, renderMeleeSwipeArcIfSwinging } from './equippedItemRenderingUtils';
+import { getPlayerSwingProgress, renderEquippedItem, renderMeleeSwipeArcIfSwinging } from './equippedItemRenderingUtils';
+import { cutoutPlayerReady, resolveCutoutHeldItem, resolvePlayerHeldItem } from '../../engine/presentation/world2d/cutoutPlayer';
+import { getPaintedItemArt } from '../../engine/presentation/world2d/cutoutHeldGear';
+import { resolveWornArmor } from '../../engine/presentation/wornArmor';
 import { renderPlayer, isPlayerHovered } from './playerRenderingUtils';
 import { drawUnderwaterShadowOnly } from './swimmingEffectsUtils';
 import { renderHarvestableResource } from './unifiedResourceRenderer';
@@ -120,7 +124,6 @@ import { renderProjectile, buildProjectileCollisionCircles, type ProjectileColli
 
 // --- Utilities ---
 import { imageManager } from './imageManager';
-const EMPTY_PROJECTILE_IMAGE = new Image();
 
 import { getItemIcon } from '../itemIconUtils';
 import { renderPlayerTorchLight, renderCampfireLight } from './lightRenderingUtils';
@@ -1139,228 +1142,54 @@ export const renderYSortedEntities = ({
          const isOnline = activeConnections ? activeConnections.has(playerId) : false;
 
          const equipment = activeEquipments.get(playerId);
-         let itemDef: SpacetimeDBItemDefinition | null = null;
-         let itemImg: HTMLImageElement | null = null;
-
-         if (equipment && equipment.equippedItemDefId) {
-           const resolvedItemDef = itemDefinitions.get(equipment.equippedItemDefId.toString()) || null;
-           // Local-player hotbar/equip switches should feel instant. Trust active_equipment
-           // even if inventory replication for the equipped instance lands a moment later.
-           if (isLocalPlayer) {
-             itemDef = resolvedItemDef;
-             itemImg = (resolvedItemDef ? itemImagesRef.current.get(resolvedItemDef.iconAssetName) : null) || null;
-           } else if (equipment.equippedItemInstanceId) {
-             // Keep strict validation for remote players to avoid stale "ghost held items"
-             // after consumptions while their equipment row catches up.
-             const equippedItemInstance = inventoryItems.get(equipment.equippedItemInstanceId.toString());
-             if (equippedItemInstance && equippedItemInstance.quantity > 0) {
-               itemDef = resolvedItemDef;
-               itemImg = (resolvedItemDef ? itemImagesRef.current.get(resolvedItemDef.iconAssetName) : null) || null;
-             }
-           }
-         } else if (localPlayerId && playerId === localPlayerId) {
-           // Debug logging removed for performance (was spamming every frame)
-         }
+         const { itemDef, itemImg } = resolvePlayerHeldItem(
+             equipment, Boolean(isLocalPlayer), inventoryItems, itemDefinitions, itemImagesRef.current);
          const canRenderItem = itemDef && itemImg && itemImg.complete && itemImg.naturalHeight !== 0;
          
-          // PERF FIX: Use pre-indexed effects for this specific player (O(1) lookup vs O(N) iteration)
-          const playerEffects = effectsByPlayerId.get(playerId) || EMPTY_EFFECTS_MAP;
-         
-          // Determine if this player is swimming with split rendering (bottom half here, top half in GameCanvas).
-          // If so, skip equipped item rendering here — it's handled in the swimming top half pass.
-          // On sea transition tiles: no split render (player shows as normal).
-          const isSwimmingSplitRender = effectiveIsOnWater && !playerForRendering.isDead && !playerForRendering.isKnockedOut && !playerIsSnorkelingEarly;
+         const playerEffects = effectsByPlayerId.get(playerId) || EMPTY_EFFECTS_MAP;
+         const isSwimmingSplitRender = effectiveIsOnWater && !playerForRendering.isDead &&
+             !playerForRendering.isKnockedOut && !playerIsSnorkelingEarly;
+         const cutoutReady = cutoutPlayerReady();
+         const renderCutoutItem = cutoutReady && !isSwimmingSplitRender && equipment?.equippedItemInstanceId != null;
+         const cutoutItem = renderCutoutItem ? resolveCutoutHeldItem(itemDef, itemImg, {
+             equipment, definitions: itemDefinitions, icons: itemImagesRef.current, nowMs, isLocal: Boolean(isLocalPlayer),
+         }) : null;
+         const armor = resolveWornArmor(equipment, inventoryItems, itemDefinitions);
+         const itemBehindPlayer = playerForRendering.direction === 'up' || playerForRendering.direction === 'left';
+         const drawSeparateItem = () => {
+             if (cutoutItem || !canRenderItem || !equipment || !itemDef || !itemImg || isSwimmingSplitRender) return;
+             const category = itemDef.category?.tag;
+             const spin = isDodgeRolling && (category === 'Tool' || category === 'Weapon' || category === 'RangedWeapon')
+                 ? { progress: dodgeRollProgress, direction: playerForRendering.direction }
+                 : undefined;
+             renderEquippedItem(ctx, playerForRendering, equipment, itemDef, itemDefinitions, itemImg, nowMs,
+                 jumpOffset, itemImagesRef.current, playerEffects, localPlayerId, playerForRendering.direction,
+                 playerIsSnorkelingEarly, spin);
+         };
 
-          // Determine rendering order based on player direction
-          if (playerForRendering.direction === 'up' || playerForRendering.direction === 'left') {
-              // For UP or LEFT, item should be rendered BENEATH the player
-            
-            // Ghost trail disabled for cleaner dodge roll experience
-            // if (heroImg && isDodgeRolling) {
-            //     renderGhostTrail(ctx, playerId, heroImg, playerForRendering);
-            // }
-            
-            if (canRenderItem && equipment && !isSwimmingSplitRender) {
-                  // Use the rendered direction so local held-item orientation matches the body instantly.
-                  // Pass snorkeling state for underwater teal tint effect
-                  const playerIsSnorkelingForItem = isLocalPlayer ? isLocalPlayerSnorkeling : playerForRendering.isSnorkeling;
-                  const heldDodgeRollSpinTag = itemDef!.category?.tag;
-                  const toolDodgeRollSpin =
-                    isDodgeRolling &&
-                    (heldDodgeRollSpinTag === 'Tool' ||
-                      heldDodgeRollSpinTag === 'Weapon' ||
-                      heldDodgeRollSpinTag === 'RangedWeapon')
-                      ? { progress: dodgeRollProgress, direction: playerForRendering.direction }
-                      : undefined;
-                  renderEquippedItem(ctx, playerForRendering, equipment, itemDef!, itemDefinitions, itemImg!, nowMs, jumpOffset, itemImagesRef.current, playerEffects, localPlayerId, playerForRendering.direction, playerIsSnorkelingForItem, toolDodgeRollSpin);
-            }
-            
-            // console.log(`[DEBUG] Rendering player ${playerId} - heroImg available:`, !!heroImg, 'direction:', playerForRendering.direction);
-            if (heroImg) {
-              // console.log(`[DEBUG] Calling renderPlayer for ${playerId}`);
-              // Choose animation frame based on player state and environment
-              // On sea transition tiles: use land animations (walking/idle/sprint)
-              let currentAnimFrame: number;
-              if (effectiveIsOnWater) {
-                currentAnimFrame = isPlayerMoving ? animationFrame : idleAnimationFrame; // Use movement frames when moving, idle when still - for better sync
-              } else {
-                // Land animations
-                if (!isPlayerMoving) {
-                  currentAnimFrame = idleAnimationFrame; // Use idle animation when not moving
-                } else if (playerForRendering.isSprinting) {
-                  currentAnimFrame = sprintAnimationFrame; // Use sprint animation when sprinting
-                } else {
-                  currentAnimFrame = animationFrame; // Use walking animation for normal movement
-                }
-              }
-              // Determine if this player should use snorkeling mode rendering
-              // Local player: use isLocalPlayerSnorkeling (for optimistic/predicted state)
-              // Remote player: use their synced isSnorkeling flag
-              const playerIsSnorkeling = playerId === localPlayerId 
-                ? isLocalPlayerSnorkeling 
-                : playerForRendering.isSnorkeling;
-              
-              // For swimming players on actual water, render only the bottom half (underwater portion)
-              // On sea transition tiles or snorkeling: render full sprite
-              const renderHalf = (effectiveIsOnWater && !playerForRendering.isDead && !playerForRendering.isKnockedOut && !playerIsSnorkeling) ? 'bottom' : 'full';
-              
-              // Use normal player position (movement system handles dodge roll speed)
-              const playerForRender = playerForRendering;
-              
-              // Get player's active title from playerStats
-              const playerStatsEntry = playerStats?.get(playerId);
-              const playerActiveTitle = playerStatsEntry?.activeTitleId || null;
-              
-              renderPlayer(
-                      ctx, 
-                      playerForRender, 
-                      heroImg, 
-                      heroSprintImageRef.current || heroImg, 
-                      heroIdleImageRef.current || heroImg,
-                      heroCrouchImageRef.current || heroImg, // crouch sprite
-                      heroSwimImageRef?.current || heroImg, // swim sprite
-                      heroDodgeImageRef?.current || heroImg,
-                      isOnline, 
-                      isPlayerMoving, 
-                      currentlyHovered,
-                currentAnimFrame, // Use appropriate animation frame
-                nowMs, 
-                jumpOffset,
-                isPersistentlyHovered,
-                playerEffects, // PERF FIX: Pre-indexed effects for this player only
-                localPlayerId,
-                false, // isCorpse
-                cycleProgress, // cycleProgress
-                localPlayerIsCrouching,
-                renderHalf, // Render full player for normal Y-sorting (or full when snorkeling)
-                isDodgeRolling,
-                dodgeRollProgress,
-                playerIsSnorkeling,
-                isLocalPlayerSnorkeling,
-                playerActiveTitle,
-                effectiveIsOnWater,
-                isOnSeaTransitionTile,
-                isSwimmingInHotSpringWater
-              );
-            } else {
-              renderCyberpunkPlayerPlaceholder(ctx, playerForRendering, nowMs, jumpOffset);
-            }
-            // Swipe arc drawn AFTER player so it's visible on top (up/left: item beneath player)
-            if (canRenderItem && equipment && !isSwimmingSplitRender) {
-              renderMeleeSwipeArcIfSwinging(ctx, playerForRendering, equipment, itemDef!, nowMs, jumpOffset, localPlayerId);
-            }
-          } else { // This covers 'down' or 'right'
-              // For DOWN or RIGHT, item should be rendered ABOVE the player
-            // console.log(`[DEBUG] Rendering player ${playerId} (down/right) - heroImg available:`, !!heroImg, 'direction:', playerForRendering.direction);
-            if (heroImg) {
-              // console.log(`[DEBUG] Calling renderPlayer for ${playerId} (down/right)`);
-              // Choose animation frame based on player state and environment
-              // On sea transition tiles: use land animations (walking/idle/sprint)
-              let currentAnimFrame: number;
-              if (effectiveIsOnWater) {
-                currentAnimFrame = isPlayerMoving ? animationFrame : idleAnimationFrame; // Use movement frames when moving, idle when still - for better sync
-              } else {
-                // Land animations
-                if (!isPlayerMoving) {
-                  currentAnimFrame = idleAnimationFrame; // Use idle animation when not moving
-                } else if (playerForRendering.isSprinting) {
-                  currentAnimFrame = sprintAnimationFrame; // Use sprint animation when sprinting
-                } else {
-                  currentAnimFrame = animationFrame; // Use walking animation for normal movement
-                }
-              }
-              // Determine if this player should use snorkeling mode rendering
-              // Local player: use isLocalPlayerSnorkeling (for optimistic/predicted state)
-              // Remote player: use their synced isSnorkeling flag
-              const playerIsSnorkeling = playerId === localPlayerId 
-                ? isLocalPlayerSnorkeling 
-                : playerForRendering.isSnorkeling;
-              
-              // For swimming players on actual water, render only the bottom half (underwater portion)
-              // On sea transition tiles or snorkeling: render full sprite
-              const renderHalf = (effectiveIsOnWater && !playerForRendering.isDead && !playerForRendering.isKnockedOut && !playerIsSnorkeling) ? 'bottom' : 'full';
-              
-              // Use normal player position (movement system handles dodge roll speed)
-              const playerForRender = playerForRendering;
-              
-              // Get player's active title from playerStats (same lookup as up/left case)
-              const playerStatsEntry2 = playerStats?.get(playerId);
-              const playerActiveTitle2 = playerStatsEntry2?.activeTitleId || null;
-              
-              renderPlayer(
-                  ctx, 
-                  playerForRender, 
-                  heroImg, 
-                  heroSprintImageRef.current || heroImg, 
-                  heroIdleImageRef.current || heroImg,
-                  heroCrouchImageRef.current || heroImg, // crouch sprite
-                  heroSwimImageRef?.current || heroImg, // swim sprite  
-                  heroDodgeImageRef?.current || heroImg, // NEW: dodge roll sprite
-                  isOnline, 
-                  isPlayerMoving, 
-                  currentlyHovered,
-                currentAnimFrame, // Use appropriate animation frame
-                nowMs, 
-                jumpOffset,
-                isPersistentlyHovered,
-                playerEffects, // PERF FIX: Pre-indexed effects for this player only
-                localPlayerId,
-                false, // isCorpse
-                cycleProgress, // cycleProgress
-                localPlayerIsCrouching,
-                renderHalf, // Render full player for normal Y-sorting (or full when snorkeling)
-                isDodgeRolling,
-                dodgeRollProgress,
-                playerIsSnorkeling,
-                isLocalPlayerSnorkeling,
-                playerActiveTitle2,
-                effectiveIsOnWater,
-                isOnSeaTransitionTile,
-                isSwimmingInHotSpringWater
-              );
-            } else {
-              renderCyberpunkPlayerPlaceholder(ctx, playerForRendering, nowMs, jumpOffset);
-            }
-            if (canRenderItem && equipment && !isSwimmingSplitRender) {
-                  // Use the rendered direction so local held-item orientation matches the body instantly.
-                  // Pass snorkeling state for underwater teal tint effect
-                  const playerIsSnorkelingForItem = isLocalPlayer ? isLocalPlayerSnorkeling : playerForRendering.isSnorkeling;
-                  const heldDodgeRollSpinTag = itemDef!.category?.tag;
-                  const toolDodgeRollSpin =
-                    isDodgeRolling &&
-                    (heldDodgeRollSpinTag === 'Tool' ||
-                      heldDodgeRollSpinTag === 'Weapon' ||
-                      heldDodgeRollSpinTag === 'RangedWeapon')
-                      ? { progress: dodgeRollProgress, direction: playerForRendering.direction }
-                      : undefined;
-                  renderEquippedItem(ctx, playerForRendering, equipment, itemDef!, itemDefinitions, itemImg!, nowMs, jumpOffset, itemImagesRef.current, playerEffects, localPlayerId, playerForRendering.direction, playerIsSnorkelingForItem, toolDodgeRollSpin);
-                  renderMeleeSwipeArcIfSwinging(ctx, playerForRendering, equipment, itemDef!, nowMs, jumpOffset, localPlayerId);
-            }
-            
-            // Ghost trail disabled for cleaner dodge roll experience
-            // if (heroImg && isDodgeRolling) {
-            //     renderGhostTrail(ctx, playerId, heroImg, playerForRendering);
-            // }
+         if (itemBehindPlayer) drawSeparateItem();
+         if (heroImg || cutoutReady) {
+             const currentAnimFrame = !isPlayerMoving ? idleAnimationFrame :
+                 playerForRendering.isSprinting && !effectiveIsOnWater ? sprintAnimationFrame : animationFrame;
+             renderPlayer(
+                 ctx, playerForRendering, heroImg,
+                 heroSprintImageRef.current || heroImg, heroIdleImageRef.current || heroImg,
+                 heroCrouchImageRef.current || heroImg, heroSwimImageRef?.current || heroImg,
+                 heroDodgeImageRef?.current || heroImg,
+                 isOnline, isPlayerMoving, currentlyHovered, currentAnimFrame, nowMs, jumpOffset,
+                 isPersistentlyHovered, playerEffects, localPlayerId, false, cycleProgress, localPlayerIsCrouching,
+                 isSwimmingSplitRender ? 'bottom' : 'full', isDodgeRolling, dodgeRollProgress,
+                 playerIsSnorkelingEarly, isLocalPlayerSnorkeling, playerStats?.get(playerId)?.activeTitleId || null,
+                 effectiveIsOnWater, isOnSeaTransitionTile, isSwimmingInHotSpringWater,
+                 { armor, item: cutoutItem, swing: cutoutItem && equipment
+                     ? getPlayerSwingProgress(playerId, equipment, nowMs, localPlayerId) ?? 0 : 0 },
+             );
+         } else {
+             renderCyberpunkPlayerPlaceholder(ctx, playerForRendering, nowMs, jumpOffset);
+         }
+         if (!itemBehindPlayer) drawSeparateItem();
+         if ((canRenderItem || cutoutItem) && equipment && itemDef && !isSwimmingSplitRender) {
+             renderMeleeSwipeArcIfSwinging(ctx, playerForRendering, equipment, itemDef, nowMs, jumpOffset, localPlayerId);
          }
 
          // Check if this knocked out player is the closest interactable target
@@ -1690,71 +1519,21 @@ export const renderYSortedEntities = ({
           renderGrass(ctx, entity as InterpolatedGrassData, nowMs, cycleProgress, false, true, 'near', chunkWeather, grassAnimationEnabled);
       } else if (type === 'projectile') {
           const projectile = entity as SpacetimeDBProjectile;
-          
-          // Check if this is a turret tallow projectile (source_type = 1 or 3 for monument turret)
-          // Turret projectiles are rendered as primitives (glowing orange circles), not sprites
-          const PROJECTILE_SOURCE_TURRET = 1;
-          const PROJECTILE_SOURCE_NPC = 2;
-          const PROJECTILE_SOURCE_MONUMENT_TURRET = 3;
-          const isTurretTallow = projectile.sourceType === PROJECTILE_SOURCE_TURRET || projectile.sourceType === PROJECTILE_SOURCE_MONUMENT_TURRET;
-          const isNpcProjectile = projectile.sourceType === PROJECTILE_SOURCE_NPC;
-          
-          if (isTurretTallow || isNpcProjectile) {
-              // Turret and NPC projectiles are rendered as primitives - no image needed
-              // Create a dummy image object for the renderProjectile function
-              // (it will detect source_type and render as primitive instead)
-              const dummyImage = new Image();
-              dummyImage.width = 16;
-              dummyImage.height = 16;
-              
-              renderProjectile({
-                  ctx,
-                  projectile,
-                  arrowImage: dummyImage, // Dummy image - rendering uses source_type to render primitives
-                  currentTimeMs: nowMs,
-                  itemDefinitions,
-                  applyUnderwaterTint: isLocalPlayerSnorkeling,
-                  collisionCircles: projectileCollisionCircles,
-              });
-          } else {
-              // Regular projectiles (arrows, bullets, thrown items) - use sprite images
-              // Debug logging disabled for performance - uncomment to debug projectile rendering
-              // console.log(`🏹 [RENDER] Projectile ${projectile.id} found in render queue`);
-              
-              // Check if this is a thrown weapon (ammo_def_id == item_def_id)
-              const isThrown = projectile.ammoDefId === projectile.itemDefId;
-              
-              // Get the appropriate definition and image
-              const ammoDef = itemDefinitions.get(projectile.ammoDefId.toString());
-              let projectileImageName: string;
-              
-              if (isThrown && ammoDef) {
-                  // For thrown weapons, use the weapon's icon
-                  projectileImageName = ammoDef.iconAssetName;
-              } else if (ammoDef) {
-                  // For regular projectiles (arrows), use the ammunition's icon
-                  projectileImageName = ammoDef.iconAssetName;
-              } else {
-                  // Fallback for missing definitions
-                  projectileImageName = 'wooden_arrow.png';
-                  console.warn(`🏹 [RENDER] No ammo definition found for projectile ${projectile.id}, using fallback`);
-              }
-              
-              // Use imageManager to get the projectile image for production compatibility
-              const projectileImageSrc = getItemIcon(projectileImageName);
-              const projectileImage = imageManager.getImage(projectileImageSrc);
-              
-              renderProjectile({
-                  ctx,
-                  projectile,
-                  // If sprite is still loading, renderProjectile will draw a primitive fallback.
-                  arrowImage: projectileImage ?? EMPTY_PROJECTILE_IMAGE,
-                  currentTimeMs: nowMs,
-                  itemDefinitions, // FIXED: Add itemDefinitions for weapon type detection
-                  applyUnderwaterTint: isLocalPlayerSnorkeling, // Teal tint when local player is underwater
-                  collisionCircles: projectileCollisionCircles,
-              });
-          }
+          const thrownItem = projectile.sourceType === PROJECTILE_SOURCE_PLAYER && projectile.ammoDefId === projectile.itemDefId
+              ? itemDefinitions.get(String(projectile.itemDefId))
+              : undefined;
+          const thrownSprite = thrownItem ? getPaintedItemArt(thrownItem) : null;
+          const thrownImage = thrownItem && !thrownSprite ? imageManager.getImage(getItemIcon(thrownItem.iconAssetName)) : null;
+          renderProjectile({
+              ctx,
+              projectile,
+              thrownSprite,
+              thrownImage,
+              currentTimeMs: nowMs,
+              itemDefinitions,
+              applyUnderwaterTint: isLocalPlayerSnorkeling,
+              collisionCircles: projectileCollisionCircles,
+          });
       } else if (type === 'planted_seed') {
           const plantedSeed = entity as SpacetimeDBPlantedSeed;
           const plantedSeedImg = doodadImagesRef.current?.get('planted_seed.png');

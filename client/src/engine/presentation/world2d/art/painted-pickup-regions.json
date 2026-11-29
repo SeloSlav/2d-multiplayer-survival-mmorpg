@@ -1,0 +1,226 @@
+{
+  "wood": [
+    "materials",
+    6,
+    21,
+    180,
+    149
+  ],
+  "flour": [
+    "materials",
+    6,
+    202,
+    180,
+    172
+  ],
+  "scrap_batteries": [
+    "materials",
+    9,
+    390,
+    173,
+    180
+  ],
+  "sulfur": [
+    "materials",
+    6,
+    609,
+    180,
+    125
+  ],
+  "stone": [
+    "materials",
+    198,
+    23,
+    180,
+    145
+  ],
+  "charcoal": [
+    "materials",
+    198,
+    225,
+    180,
+    126
+  ],
+  "metal": [
+    "materials",
+    198,
+    407,
+    180,
+    146
+  ],
+  "rope": [
+    "materials",
+    198,
+    602,
+    180,
+    140
+  ],
+  "plant_fiber": [
+    "materials",
+    390,
+    14,
+    180,
+    163
+  ],
+  "bone_fragments": [
+    "materials",
+    390,
+    209,
+    180,
+    157
+  ],
+  "metal_fragments": [
+    "materials",
+    390,
+    408,
+    180,
+    143
+  ],
+  "tree_bark": [
+    "materials",
+    390,
+    606,
+    180,
+    131
+  ],
+  "cloth": [
+    "materials",
+    582,
+    23,
+    180,
+    146
+  ],
+  "animal_fat": [
+    "materials",
+    582,
+    219,
+    180,
+    138
+  ],
+  "sulfur_ore": [
+    "materials",
+    582,
+    401,
+    180,
+    157
+  ],
+  "tree_bark_birch": [
+    "materials",
+    582,
+    597,
+    180,
+    150
+  ],
+  "pumpkin": [
+    "forage",
+    6,
+    7,
+    180,
+    177
+  ],
+  "corn": [
+    "forage",
+    13,
+    198,
+    165,
+    180
+  ],
+  "lingonberries": [
+    "forage",
+    6,
+    405,
+    180,
+    150
+  ],
+  "raw_twigfish": [
+    "forage",
+    6,
+    627,
+    180,
+    90
+  ],
+  "potato": [
+    "forage",
+    198,
+    20,
+    180,
+    151
+  ],
+  "cabbage": [
+    "forage",
+    198,
+    203,
+    180,
+    170
+  ],
+  "cloudberries": [
+    "forage",
+    198,
+    390,
+    179,
+    180
+  ],
+  "raw_rockfish": [
+    "forage",
+    198,
+    609,
+    180,
+    126
+  ],
+  "carrot": [
+    "forage",
+    390,
+    15,
+    180,
+    161
+  ],
+  "chanterelle": [
+    "forage",
+    390,
+    202,
+    180,
+    171
+  ],
+  "bilberries": [
+    "forage",
+    390,
+    395,
+    180,
+    170
+  ],
+  "dried_fish": [
+    "forage",
+    397,
+    582,
+    166,
+    180
+  ],
+  "beet": [
+    "forage",
+    593,
+    6,
+    158,
+    180
+  ],
+  "porcini": [
+    "forage",
+    596,
+    198,
+    151,
+    180
+  ],
+  "wild_strawberries": [
+    "forage",
+    582,
+    390,
+    180,
+    179
+  ],
+  "pickled_fish": [
+    "forage",
+    588,
+    582,
+    167,
+    180
+  ]
+}

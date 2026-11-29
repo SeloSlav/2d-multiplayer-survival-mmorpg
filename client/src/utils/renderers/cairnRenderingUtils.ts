@@ -1,14 +1,20 @@
 import { Cairn } from '../../generated/types';
 import { DbConnection } from '../../generated';
-import cairnImage from '../../assets/doodads/cairn.png';
-import cairnTundraImage from '../../assets/doodads/cairn_tundra.png';
-import cairnBeachImage from '../../assets/doodads/cairn_beach.png';
-import cairnAlpineImage from '../../assets/doodads/cairn_alpine.png';
+import originalCairnImage from '../../assets/doodads/cairn.png';
+import originalCairnTundraImage from '../../assets/doodads/cairn_tundra.png';
+import originalCairnBeachImage from '../../assets/doodads/cairn_beach.png';
+import originalCairnAlpineImage from '../../assets/doodads/cairn_alpine.png';
 import { drawDynamicGroundShadow } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
 import { drawInteractionIndicator } from '../interactionIndicator';
 import { getTileTypeFromChunkData, worldPosToTileCoords } from './placementRenderingUtils';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const cairnImage = getPaintedScenerySource('cairn') ?? originalCairnImage;
+const cairnTundraImage = getPaintedScenerySource('cairn_tundra') ?? originalCairnTundraImage;
+const cairnBeachImage = getPaintedScenerySource('cairn_beach') ?? originalCairnBeachImage;
+const cairnAlpineImage = getPaintedScenerySource('cairn_alpine') ?? originalCairnAlpineImage;
 
 // Configuration constants
 const TARGET_CAIRN_WIDTH_PX = 256; // Target width on screen (~half of 1024x1024 source)
@@ -56,6 +62,7 @@ let currentConnection: DbConnection | null = null;
 
 // --- Define Configuration ---
 const cairnConfig: GroundEntityConfig<Cairn> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         return getCairnImageForBiome(currentConnection, entity.posX, entity.posY);
     },

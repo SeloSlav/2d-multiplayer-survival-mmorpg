@@ -25,6 +25,7 @@ import { drawShadow, drawDynamicGroundShadow } from './shadowUtils';
 import { drawSwimmingEffectsUnder, drawSwimmingEffectsOver, drawShorelineWaterLine } from './swimmingEffectsUtils';
 import { getCachedRadialGradient, getCachedLinearGradient } from './gradientCacheUtils';
 import { JUMP_DURATION_MS } from '../../config/gameConfig'; // Import the constant
+import { drawCutoutPlayerFrame, type CutoutPlayerLoadout } from '../../engine/presentation/world2d/cutoutPlayer';
 
 /** Get player with predicted/interpolated position for rendering (swimming/shadow logic). */
 export function getPlayerForRendering<T extends { positionX: number; positionY: number; direction: string }>(
@@ -497,12 +498,12 @@ export const drawThrowIndicatorBubble = (
 export const renderPlayer = (
   ctx: CanvasRenderingContext2D,
   player: SpacetimeDBPlayer,
-  heroImg: CanvasImageSource,
-  heroSprintImg: CanvasImageSource,
-  heroIdleImg: CanvasImageSource,
-  heroCrouchImg: CanvasImageSource, // Add crouch sprite parameter
-  heroSwimImg: CanvasImageSource, // Add swim sprite parameter
-  heroDodgeImg: CanvasImageSource, // NEW: Add dodge roll sprite parameter
+  heroImg: CanvasImageSource | null,
+  heroSprintImg: CanvasImageSource | null,
+  heroIdleImg: CanvasImageSource | null,
+  heroCrouchImg: CanvasImageSource | null,
+  heroSwimImg: CanvasImageSource | null,
+  heroDodgeImg: CanvasImageSource | null,
   isOnline: boolean,
   isMoving: boolean,
   isHovered: boolean,
@@ -523,7 +524,8 @@ export const renderPlayer = (
   activeTitle?: string | null,
   effectiveIsOnWaterFromCaller?: boolean,
   isOnSeaTransitionTile?: boolean, // Standing on Beach/Sea, Beach/HotSpringWater, or Asphalt/Sea: draw feet-level water line
-  isSwimmingInHotSpringWater?: boolean // HotSpringWater tile: dark-teal surface ripples
+  isSwimmingInHotSpringWater?: boolean, // HotSpringWater tile: dark-teal surface ripples
+  cutoutLoadout?: CutoutPlayerLoadout
 ) => {
   // Use caller's stabilized value when provided; otherwise use player.isOnWater (for swimming bottom-half pass)
   const effectiveIsOnWater = effectiveIsOnWaterFromCaller !== undefined
@@ -900,11 +902,26 @@ export const renderPlayer = (
     currentSpriteImg = heroImg; // Use walking sprite for normal movement
   }
 
-  // FIX: Early check - if we don't have a valid sprite, skip the entire rendering including shadows
-  // This prevents "shadow only" rendering when sprites haven't loaded yet
-  const hasValidSprite = currentSpriteImg && (currentSpriteImg instanceof HTMLImageElement);
+  const cutout = drawCutoutPlayerFrame({
+    direction: player.direction,
+    nowMs,
+    moving: finalIsMoving && finalIsOnline,
+    sprinting: isSprinting,
+    still: !finalIsOnline || player.isKnockedOut,
+    motion: isCorpse ? 'stand' : player.isKnockedOut ? 'downed' : isDodgeRollingState ? 'dodge'
+      : isSwimming ? 'swim' : (isCurrentlyJumping || finalJumpOffsetY > 0) ? 'jump'
+        : isCrouchingState ? 'crouch' : 'stand',
+    dodge: dodgeRollProgress,
+    loadout: cutoutLoadout,
+  });
+  if (cutout) currentSpriteImg = cutout;
+  const sourceX = cutout ? 0 : sx;
+  const sourceY = cutout ? 0 : sy;
+  const sourceWidth = cutout?.width ?? gameConfig.spriteWidth;
+  const sourceHeight = cutout?.height ?? gameConfig.spriteHeight;
+  const hasValidSprite = currentSpriteImg && (cutout || currentSpriteImg instanceof HTMLImageElement);
   
-  if (hasValidSprite && shouldShowShadow) {
+  if (currentSpriteImg && hasValidSprite && shouldShowShadow) {
     // Extract the specific sprite frame for shadow rendering (reuse computed sx, sy from above)
     
     // PERF FIX: Reuse the cached shadow canvas instead of creating a new one every frame
@@ -920,12 +937,12 @@ export const renderPlayer = (
       // Draw just the current sprite frame to the reusable shadow canvas
       shadowSpriteCtx.drawImage(
         currentSpriteImg, // UPDATED: Use selected sprite
-        sx, sy, gameConfig.spriteWidth, gameConfig.spriteHeight, // Source: specific frame from spritesheet
+        sourceX, sourceY, sourceWidth, sourceHeight,
         0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight    // Destination: full temporary canvas
       );
       
       // Adjust shadow parameters based on player state  
-      const shadowAlpha = finalIsOnline ? 0.6 : 0.5; // Increased visibility for all cases
+      const shadowAlpha = cutout ? 0.4 : finalIsOnline ? 0.6 : 0.5;
       const shadowStretchMax = 3.0; // More dramatic shadows
       const shadowStretchMin = 0.25; // Better minimum visibility
       
@@ -964,7 +981,7 @@ export const renderPlayer = (
   // --- Draw Offline Shadow (corpses excluded - they're flat on the ground) --- 
   // FIX: Only render shadow if we have a valid sprite to render (prevents shadow-only rendering)
   if (hasValidSprite && !isCorpse && !finalIsOnline && shouldShowShadow) {
-      const shadowBaseRadiusX = drawWidth * 0.3;
+      const shadowBaseRadiusX = drawWidth * (cutout ? 0.20 : 0.3);
       const shadowBaseRadiusY = shadowBaseRadiusX * 0.4;
       
       drawShadow(
@@ -980,7 +997,7 @@ export const renderPlayer = (
   // --- Draw Shadow (Only if alive and online, and not a corpse) ---
   // FIX: Only render shadow if we have a valid sprite to render (prevents shadow-only rendering)
   if (hasValidSprite && !isCorpse && !player.isDead && finalIsOnline && shouldShowShadow) {
-      const shadowBaseRadiusX = drawWidth * 0.3;
+      const shadowBaseRadiusX = drawWidth * (cutout ? 0.20 : 0.3);
       const shadowBaseRadiusY = shadowBaseRadiusX * 0.4;
       const shadowMaxJumpOffset = 10; 
       const shadowYOffsetFromJump = finalJumpOffsetY * (shadowMaxJumpOffset / playerRadius); 
@@ -989,7 +1006,7 @@ export const renderPlayer = (
       
       // Apply realistic shadow effects based on jump height
       // Base alpha 0.5 matches dynamic ground shadow, reduced when jumping
-      const shadowAlpha = 0.5 * (1.0 - jumpProgress * 0.3);
+      const shadowAlpha = (cutout ? 0.34 : 0.5) * (1.0 - jumpProgress * 0.3);
       const shadowBlurAmount = 3 + jumpProgress * 4; // Shadow gets blurrier when higher (starts with base blur)
       
       ctx.save();
@@ -1128,9 +1145,9 @@ export const renderPlayer = (
     // --- Prepare sprite on offscreen canvas (for tinting) ---
     if (offscreenCtx && currentSpriteImg) {
       // PERF FIX: Only set dimensions when they change (setting resets GPU state even if same value)
-      if (offscreenCanvas.width !== gameConfig.spriteWidth || offscreenCanvas.height !== gameConfig.spriteHeight) {
-        offscreenCanvas.width = gameConfig.spriteWidth;
-        offscreenCanvas.height = gameConfig.spriteHeight;
+      if (offscreenCanvas.width !== sourceWidth || offscreenCanvas.height !== sourceHeight) {
+        offscreenCanvas.width = sourceWidth;
+        offscreenCanvas.height = sourceHeight;
       }
       // Ensure transparent background
       offscreenCtx.clearRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
@@ -1140,8 +1157,8 @@ export const renderPlayer = (
       // Draw the original sprite frame to the offscreen canvas
       offscreenCtx.drawImage(
         currentSpriteImg as CanvasImageSource, // UPDATED: Use selected sprite
-        sx, sy, gameConfig.spriteWidth, gameConfig.spriteHeight,
-        0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight
+        sourceX, sourceY, sourceWidth, sourceHeight,
+        0, 0, sourceWidth, sourceHeight
       );
 
       if (isFlashing) {
@@ -1191,7 +1208,7 @@ export const renderPlayer = (
     // --- End Prepare sprite on offscreen canvas ---
 
     // Apply rotation if player is offline (or dead, though dead players are skipped earlier)
-    if (!finalIsOnline) { 
+    if (!finalIsOnline && !(cutout && !isCorpse && player.isKnockedOut)) {
       let rotationAngleRad = 0;
       switch (player.direction) {
         case 'up':    
@@ -1224,14 +1241,15 @@ export const renderPlayer = (
         drawHeight,
         cycleProgress,
         currentSpriteImg, // Pass the current sprite image for shadow shape
-        sx, // Pass sprite frame x coordinate
-        sy, // Pass sprite frame y coordinate
+        sourceX,
+        sourceY,
         isSwimmingInHotSpringWater ?? false
       );
     }
 
     // Draw the (possibly tinted) offscreen canvas to the main canvas
     if (offscreenCtx) {
+      if (cutout) ctx.imageSmoothingEnabled = true;
       // Check if we're viewing a snorkeling (underwater) player from ABOVE water
       // This creates a "looking through water surface" effect with blur (no scale - they're near surface)
       const viewingUnderwaterFromAbove = isSnorkeling && !isViewerUnderwater;
@@ -1246,7 +1264,7 @@ export const renderPlayer = (
         // Draw at normal size (snorkeling happens near the surface)
         ctx.drawImage(
           offscreenCanvas, 
-          0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight,
+          0, 0, sourceWidth, sourceHeight,
           spriteBaseX, spriteDrawY, drawWidth, drawHeight
         );
         
@@ -1255,27 +1273,27 @@ export const renderPlayer = (
         ctx.globalAlpha = 1.0;
       } else if (renderHalfMode === 'bottom') {
         // Render only bottom 50% of sprite (underwater portion)
-        const halfHeight = gameConfig.spriteHeight / 2;
+        const halfHeight = sourceHeight / 2;
         const halfDrawHeight = drawHeight / 2;
         ctx.drawImage(
           offscreenCanvas, 
-          0, halfHeight, gameConfig.spriteWidth, halfHeight, // Source: bottom half from offscreen canvas
+          0, halfHeight, sourceWidth, halfHeight, // Source: bottom half from offscreen canvas
           spriteBaseX, spriteDrawY + halfDrawHeight, drawWidth, halfDrawHeight // Destination: bottom half position
         );
       } else if (renderHalfMode === 'top') {
         // Render only top 50% of sprite (above water portion)
-        const halfHeight = gameConfig.spriteHeight / 2;
+        const halfHeight = sourceHeight / 2;
         const halfDrawHeight = drawHeight / 2;
         ctx.drawImage(
           offscreenCanvas, 
-          0, 0, gameConfig.spriteWidth, halfHeight, // Source: top half from offscreen canvas
+          0, 0, sourceWidth, halfHeight, // Source: top half from offscreen canvas
           spriteBaseX, spriteDrawY, drawWidth, halfDrawHeight // Destination: top half position
         );
       } else {
         // Default: render full sprite
         ctx.drawImage(
           offscreenCanvas, 
-          0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight, // Source rect from offscreen canvas
+          0, 0, sourceWidth, sourceHeight,
           spriteBaseX, spriteDrawY, drawWidth, drawHeight // Destination rect on main canvas
         );
       }

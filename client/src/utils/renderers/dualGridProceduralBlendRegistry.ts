@@ -72,18 +72,15 @@ const PROCEDURAL_BLEND_CONFIGS: readonly ProceduralBlendConfig[] = PROCEDURAL_BL
     })
 );
 
-function hasTerrainPair(tileInfo: DualGridTileInfo, config: ProceduralBlendConfig): boolean {
-    const secondary = tileInfo.secondaryTerrain;
-    if (!secondary) return false;
-
-    return (
-        (tileInfo.primaryTerrain === config.terrainA && secondary === config.terrainB) ||
-        (tileInfo.primaryTerrain === config.terrainB && secondary === config.terrainA)
-    );
+export function getProceduralBlendPair(first: string, second: string): ProceduralBlendConfig | undefined {
+    return PROCEDURAL_BLEND_CONFIGS.find(({ terrainA, terrainB }) =>
+        (first === terrainA && second === terrainB) || (first === terrainB && second === terrainA));
 }
 
 export function getProceduralBlendConfig(tileInfo: DualGridTileInfo): ProceduralBlendConfig | null {
-    return PROCEDURAL_BLEND_CONFIGS.find((config) => hasTerrainPair(tileInfo, config)) ?? null;
+    return tileInfo.secondaryTerrain
+        ? getProceduralBlendPair(tileInfo.primaryTerrain, tileInfo.secondaryTerrain) ?? null
+        : null;
 }
 
 export function isProceduralBlendEnabled(tileInfo: DualGridTileInfo): boolean {

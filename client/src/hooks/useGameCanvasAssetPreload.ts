@@ -4,10 +4,14 @@ import { preloadMonumentImages } from '../utils/renderers/monumentRenderingUtils
 import { preloadAlkStationImages } from '../utils/renderers/alkStationRenderingUtils';
 import { preloadCairnImages } from '../utils/renderers/cairnRenderingUtils';
 import { preloadRoadLamppostImages } from '../utils/renderers/roadLamppostRenderingUtils';
-import { preloadWildAnimalImages } from '../utils/renderers/wildAnimalRenderingUtils';
-import { preloadAnimalCorpseImages } from '../utils/renderers/animalCorpseRenderingUtils';
+import { preloadWildlifeCutouts } from '../engine/presentation/world2d/cutoutWildlife';
+import { preloadPaintedGear } from '../engine/presentation/world2d/cutoutHeldGear';
+import { preloadCutoutWardrobe } from '../engine/presentation/world2d/cutoutWardrobe';
+import { getPaintedScenerySource } from '../engine/presentation/world2d/paintedScenery';
 import { preloadFumaroleImages } from '../utils/renderers/fumaroleRenderingUtils';
 import { preloadBasaltColumnImages } from '../utils/renderers/basaltColumnRenderingUtils';
+import { preloadSeaStackImages } from '../utils/renderers/seaStackRenderingUtils';
+import { preloadLivingCoralImages } from '../utils/renderers/livingCoralRenderingUtils';
 import { touchCampfireFireWebGLInit } from '../utils/renderers/campfireFireOverlayUtils';
 import foundationWoodTileUrl from '../assets/tiles/foundation_wood.png';
 import foundationTwigTileUrl from '../assets/tiles/foundation_twig.png';
@@ -93,16 +97,19 @@ export function useGameCanvasAssetPreload({
         foundationTileImagesRef.current.set(assetName, img);
       };
       img.onerror = () => console.error(`Failed to load ${assetName}`);
-      img.src = assetUrl;
+      img.src = getPaintedScenerySource(assetName) ?? assetUrl;
     });
   }, [worldSprites]);
 
   useEffect(() => {
     if (!worldSprites) return;
-    preloadWildAnimalImages();
-    preloadAnimalCorpseImages();
+    preloadWildlifeCutouts();
+    preloadPaintedGear();
+    void preloadCutoutWardrobe();
     preloadFumaroleImages();
     preloadBasaltColumnImages();
+    preloadSeaStackImages();
+    preloadLivingCoralImages();
   }, [worldSprites]);
 
   useEffect(() => {

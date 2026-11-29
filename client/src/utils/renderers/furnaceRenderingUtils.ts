@@ -1,12 +1,18 @@
 import { Furnace } from '../../generated/types'; // Import generated Furnace type
-import furnaceImage from '../../assets/doodads/furnace_simple.png'; // Direct import OFF
-import furnaceOnImage from '../../assets/doodads/furnace_simple_on.png'; // Direct import ON
-import largeFurnaceImage from '../../assets/doodads/large_furnace_off.png'; // Direct import OFF
-import largeFurnaceOnImage from '../../assets/doodads/large_furnace_on.png'; // Direct import ON
+import originalFurnaceImage from '../../assets/doodads/furnace_simple.png';
+import originalFurnaceOnImage from '../../assets/doodads/furnace_simple_on.png';
+import originalLargeFurnaceImage from '../../assets/doodads/large_furnace_off.png';
+import originalLargeFurnaceOnImage from '../../assets/doodads/large_furnace_on.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { imageManager } from './imageManager'; // Import image manager
 import { isCompoundMonument } from '../../config/compoundBuildings';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const furnaceImage = getPaintedScenerySource('furnace_simple') ?? originalFurnaceImage;
+const furnaceOnImage = getPaintedScenerySource('furnace_simple_on') ?? originalFurnaceOnImage;
+const largeFurnaceImage = getPaintedScenerySource('large_furnace_off') ?? originalLargeFurnaceImage;
+const largeFurnaceOnImage = getPaintedScenerySource('large_furnace_on') ?? originalLargeFurnaceOnImage;
 
 // --- Furnace Type Constants ---
 export const FURNACE_TYPE_NORMAL = 0;
@@ -49,6 +55,7 @@ const lastKnownServerFurnaceShakeTimes = new Map<string, number>();
 
 // --- Define Configuration for Normal Furnace ---
 const furnaceConfig: GroundEntityConfig<Furnace> = {
+    imageSmoothing: true,
     // Return imported URL based on burning state
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
@@ -143,6 +150,7 @@ const furnaceConfig: GroundEntityConfig<Furnace> = {
 
 // --- Define Configuration for Large Furnace ---
 const largeFurnaceConfig: GroundEntityConfig<Furnace> = {
+    imageSmoothing: true,
     // Return imported URL based on burning state
     getImageSource: (entity) => {
         if (entity.isDestroyed) {

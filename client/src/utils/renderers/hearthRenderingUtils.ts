@@ -1,8 +1,11 @@
 import { HomesteadHearth } from '../../generated/types';
-import hearthImage from '../../assets/doodads/hearth.png';
+import originalHearthImage from '../../assets/doodads/hearth.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const hearthImage = getPaintedScenerySource('hearth') ?? originalHearthImage;
 
 // --- Constants directly used by this module or exported ---
 export const HEARTH_WIDTH = 125;
@@ -24,6 +27,7 @@ const lastKnownServerHearthShakeTimes = new Map<string, number>();
 
 // --- Define Configuration ---
 const hearthConfig: GroundEntityConfig<HomesteadHearth> = {
+    imageSmoothing: true,
     // Return imported URL - hearth is always "on" (always burning)
     getImageSource: (entity) => {
         if (entity.isDestroyed) {

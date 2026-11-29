@@ -1,9 +1,13 @@
 import { BasaltColumn } from '../../generated/types'; // Import generated type
-import basaltColumn1Image from '../../assets/doodads/basalt_column_new.png'; // Type1
-import basaltColumn3Image from '../../assets/doodads/basalt_column3_new.png'; // Type3
+import originalBasaltColumn1Image from '../../assets/doodads/basalt_column_new.png';
+import originalBasaltColumn3Image from '../../assets/doodads/basalt_column3_new.png';
 import { applyStandardDropShadow, drawDynamicGroundShadow } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { imageManager } from './imageManager'; // Import image manager
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const basaltColumn1Image = getPaintedScenerySource('basalt_column_new') ?? originalBasaltColumn1Image;
+const basaltColumn3Image = getPaintedScenerySource('basalt_column3_new') ?? originalBasaltColumn3Image;
 
 // --- Constants ---
 export const BASALT_COLUMN_WIDTH = 360; // Large rock formations for cover (similar to StonePine trees)
@@ -17,6 +21,7 @@ const BASALT_COLUMN_VARIANT_IMAGES = [
 
 // --- Define Configuration ---
 const basaltColumnConfig: GroundEntityConfig<BasaltColumn> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         // Select basalt column variant based on entity.columnType
         const variantIndex = entity.columnType.tag === 'Type1' ? 0 : 1;

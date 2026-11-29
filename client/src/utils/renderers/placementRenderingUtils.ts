@@ -160,6 +160,8 @@ export function renderPlacementPreview({
     } else if (placementInfo.iconAssetName === 'campfire.png') {
         // For Campfire, use the campfire_off.png from doodads folder (matches actual placement rendering)
         previewImg = doodadImagesRef.current?.get('campfire_off.png');
+    } else if (placementInfo.iconAssetName === 'field_cauldron.png') {
+        previewImg = doodadImagesRef.current?.get('field_cauldron.png') ?? itemImagesRef.current?.get('field_cauldron.png');
     } else if (placementInfo.iconAssetName === 'lantern_off.png') {
         // For Lantern, use the lantern_off.png from doodads folder (matches actual placement rendering)
         previewImg = doodadImagesRef.current?.get('lantern_off.png');
@@ -175,8 +177,8 @@ export function renderPlacementPreview({
         placementInfo.iconAssetName === 'polar_bear_pelt.png' ||
         placementInfo.iconAssetName === 'walrus_pelt.png'
     ) {
-        // Pelt rugs render with their item sprite, sleeping-bag style footprint.
-        previewImg = itemImagesRef.current?.get(placementInfo.iconAssetName);
+        previewImg = doodadImagesRef.current?.get(placementInfo.iconAssetName)
+            ?? itemImagesRef.current?.get(placementInfo.iconAssetName);
     } else if (placementInfo.iconAssetName === 'stash.png') {
         // For Stash, use the stash.png from doodads folder (matches actual placement rendering)
         previewImg = doodadImagesRef.current?.get('stash.png');
@@ -477,6 +479,7 @@ export function renderPlacementPreview({
     if (isDoorPlacement && (doorEdge === 1 || doorEdge === 3)) {
         renderSideDoorProfile(ctx, doorEdge, placementInfo.itemName === 'Metal Door' ? 1 : 0, snappedX, snappedY);
     } else if (previewImg && previewImg.complete && previewImg.naturalHeight !== 0) {
+        ctx.imageSmoothingEnabled = true;
         ctx.drawImage(previewImg, adjustedX, adjustedY, drawWidth, drawHeight);
     } else {
         // Fallback rectangle if image not loaded yet

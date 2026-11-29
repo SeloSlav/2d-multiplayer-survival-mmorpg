@@ -21,7 +21,9 @@
 
 import { Campfire } from '../../generated/types'; // Import generated Campfire type
 import campfireImage from '../../assets/doodads/campfire.png'; // Direct import ON
-import campfireOffImage from '../../assets/doodads/campfire_off.png'; // Direct import OFF
+import originalCampfireOffImage from '../../assets/doodads/campfire_off.png';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+import { paintCutoutFlame } from '../../engine/presentation/world2d/cutoutFlame';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { imageManager } from './imageManager'; // Import image manager
@@ -78,9 +80,12 @@ const SHAKE_INTENSITY_PX = 8; // Slightly less intense shake for campfires
 // --- Client-side animation tracking for campfire shakes ---
 const clientCampfireShakeStartTimes = new Map<string, number>(); // campfireId -> client timestamp when shake started
 const lastKnownServerCampfireShakeTimes = new Map<string, number>();
+const paintedCampfire = getPaintedScenerySource('campfire_off');
+const campfireOffImage = paintedCampfire ?? originalCampfireOffImage;
 
 // --- Define Configuration ---
 const campfireConfig: GroundEntityConfig<Campfire> = {
+    imageSmoothing: Boolean(paintedCampfire),
     // Return imported URL based on state
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
@@ -90,7 +95,7 @@ const campfireConfig: GroundEntityConfig<Campfire> = {
             return campfireOffImage;
         }
         touchCampfireFireWebGLInit();
-        return isCampfireFireWebGLOverlayAvailable() ? campfireOffImage : campfireImage;
+        return paintedCampfire || isCampfireFireWebGLOverlayAvailable() ? campfireOffImage : campfireImage;
     },
 
     getTargetDimensions: (_img, _entity) => ({
@@ -174,14 +179,18 @@ const campfireConfig: GroundEntityConfig<Campfire> = {
         };
     },
 
-    // Health bar rendered separately via renderEntityHealthBar
-    drawOverlay: undefined,
+    drawOverlay: (ctx, entity, drawX, drawY, width, height, nowMs, baseX, baseY) => {
+        if (!paintedCampfire || !entity.isBurning || entity.isDestroyed || isCampfireFireWebGLOverlayAvailable()) return;
+        const anchor = getPlacedCampfireFireAnchorWorld(entity.posX, entity.posY);
+        const elapsedSeconds = nowMs * 0.001;
+        paintCutoutFlame(ctx, anchor.x + drawX - baseX, anchor.y + drawY - baseY, elapsedSeconds, 0.84);
+    },
 
     fallbackColor: '#663300', // Dark brown fallback
 };
 
 // Preload both imported URLs
-imageManager.preloadImage(campfireImage);
+if (!paintedCampfire) imageManager.preloadImage(campfireImage);
 imageManager.preloadImage(campfireOffImage);
 
 // --- Rendering Function (Refactored) ---

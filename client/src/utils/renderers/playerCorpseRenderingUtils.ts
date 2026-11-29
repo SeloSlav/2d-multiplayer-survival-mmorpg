@@ -3,6 +3,7 @@ import { renderPlayer, IDLE_FRAME_INDEX } from './playerRenderingUtils';
 import { Identity, Timestamp } from 'spacetimedb';
 import { calculateShakeOffsets } from './shadowUtils';
 import { renderCyberpunkAssetPlaceholder } from './cyberpunkAssetPlaceholder';
+import { cutoutPlayerReady } from '../../engine/presentation/world2d/cutoutPlayer';
 
 // Constants for shake effect
 const SHAKE_DURATION_MS = 150;     // How long the shake effect lasts
@@ -148,7 +149,7 @@ export function renderPlayerCorpse({
   // Choose the appropriate hero sprite based on water status (corpses don't crouch)
   const heroImg = isCorpseOnWater ? heroWaterImageRef.current : heroImageRef.current;
   
-  if (!heroImg) {
+  if (!heroImg && !cutoutPlayerReady()) {
     renderCyberpunkAssetPlaceholder(ctx, {
       x: renderPosX,
       y: renderPosY - 16,

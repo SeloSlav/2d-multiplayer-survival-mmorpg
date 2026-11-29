@@ -6,12 +6,16 @@
  */
 
 import { RoadLamppost } from '../../generated/types';
-import roadLampImage from '../../assets/doodads/road_lamp.png';
-import roadLampOffImage from '../../assets/doodads/road_lamp_off.png';
+import originalRoadLampImage from '../../assets/doodads/road_lamp.png';
+import originalRoadLampOffImage from '../../assets/doodads/road_lamp_off.png';
 import { drawDynamicGroundShadow } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
 import { isNightTime } from '../../config/dayNightConstants';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const roadLampImage = getPaintedScenerySource('road_lamp') ?? originalRoadLampImage;
+const roadLampOffImage = getPaintedScenerySource('road_lamp_off') ?? originalRoadLampOffImage;
 
 export const ROAD_LAMP_WIDTH = 128;
 export const ROAD_LAMP_HEIGHT = 192;
@@ -23,6 +27,7 @@ export const ROAD_LAMP_LIGHT_RADIUS_BASE = 90; // Same as lantern - whale oil gl
 let currentCycleProgress = 0;
 
 const roadLamppostConfig: GroundEntityConfig<RoadLamppost> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         return isNightTime(currentCycleProgress) ? roadLampImage : roadLampOffImage;
     },

@@ -2,6 +2,7 @@ import { AnimalCorpse as SpacetimeDBAnimalCorpse } from '../../generated/types';
 import { imageManager } from './imageManager';
 import { calculateShakeOffsets } from './shadowUtils';
 import { renderCyberpunkAssetPlaceholder } from './cyberpunkAssetPlaceholder';
+import { getWildlifeCutout, paintWildlifeCutout, type WildlifeCutout } from '../../engine/presentation/world2d/cutoutWildlife';
 
 // Import release pattern spritesheets (4x4 layout) - used for most animals
 import cableViperWalkingSheet from '../../assets/cable_viper_walking_release.png';
@@ -25,7 +26,6 @@ import {
     usesSplitDirectionalSheets,
     getWildAnimalCorpseDirectionalSheetUrl,
     getWildAnimalDirectionalStripLayout,
-    REGISTERED_DIRECTIONAL_SHEET_PRELOAD_URLS,
 } from './wildAnimalSplitSheetConfig';
 import {
     getDirectionalWalkingStripSourceRect,
@@ -112,7 +112,8 @@ interface AnimalCorpseDestructionEffect {
   startTime: number;
   duration: number;
   chunks: AnimalCorpseDestructionChunk[];
-  spriteSheet: HTMLImageElement;
+  image: CanvasImageSource;
+  flipY: boolean;
 }
 
 const activeAnimalCorpseDestructions = new Map<string, AnimalCorpseDestructionEffect>();
@@ -162,11 +163,14 @@ function generateAnimalCorpseDestructionChunks(
   corpse: SpacetimeDBAnimalCorpse,
   renderWidth: number,
   renderHeight: number,
+  cutoutFrame: HTMLCanvasElement | null,
 ): AnimalCorpseDestructionChunk[] {
   const srcRects: Array<{ srcX: number; srcY: number; srcW: number; srcH: number }> = [];
   sliceRectIntoChunks(0, 0, renderWidth, renderHeight, 0, ANIMAL_CORPSE_CHUNK_SLICE_LEVELS, srcRects);
 
-  const { sx: sxBase, sy: syBase, fw: frameW, fh: frameH } = getCorpseFrameSourceBase(corpse.animalSpecies);
+  const { sx: sxBase, sy: syBase, fw: frameW, fh: frameH } = cutoutFrame
+    ? { sx: 0, sy: 0, fw: cutoutFrame.width, fh: cutoutFrame.height }
+    : getCorpseFrameSourceBase(corpse.animalSpecies);
   const scaleX = frameW / renderWidth;
   const scaleY = frameH / renderHeight;
   const baseSpeed = 3.5 + Math.random() * 3.5;
@@ -204,17 +208,19 @@ export function triggerAnimalCorpseDestructionEffect(corpse: SpacetimeDBAnimalCo
   if (activeAnimalCorpseDestructions.has(corpseId)) return;
   if (corpse.animalSpecies.tag === 'Bee') return;
 
-  const spriteSheetSrc = getCorpseSpriteSheet(corpse.animalSpecies);
-  const spriteSheet = imageManager.getImage(spriteSheetSrc);
-  if (!spriteSheet || !spriteSheet.complete || spriteSheet.naturalWidth === 0) return;
-
   const renderSize = getCorpseRenderSize(corpse.animalSpecies);
+  const cutout = getWildlifeCutout(corpse.animalSpecies.tag);
+  const frame = cutout ? drawCutoutCorpseFrame(document.createElement('canvas'), cutout, renderSize) : null;
+  const image = frame ?? imageManager.getImage(getCorpseSpriteSheet(corpse.animalSpecies));
+  if (!image || (image instanceof HTMLImageElement && (!image.complete || image.naturalWidth === 0))) return;
+
   const effect: AnimalCorpseDestructionEffect = {
     corpseId,
     startTime: Date.now(),
     duration: ANIMAL_CORPSE_DESTRUCTION_DURATION_MS,
-    chunks: generateAnimalCorpseDestructionChunks(corpse, renderSize.width, renderSize.height),
-    spriteSheet,
+    chunks: generateAnimalCorpseDestructionChunks(corpse, renderSize.width, renderSize.height, frame),
+    image,
+    flipY: frame === null,
   };
 
   activeAnimalCorpseDestructions.set(corpseId, effect);
@@ -248,10 +254,10 @@ export function renderAnimalCorpseDestructionEffects(ctx: CanvasRenderingContext
       ctx.save();
       ctx.translate(chunk.x, chunk.y);
       ctx.rotate(chunk.rotation);
-      ctx.scale(1, -1);
+      if (effect.flipY) ctx.scale(1, -1);
       ctx.globalAlpha = alphaMultiplier;
       ctx.drawImage(
-        effect.spriteSheet,
+        effect.image,
         chunk.srcX, chunk.srcY, chunk.srcW, chunk.srcH,
         -chunk.drawW / 2, -chunk.drawH / 2, chunk.drawW, chunk.drawH
       );
@@ -315,13 +321,38 @@ function getCorpseSpriteSheet(species: any): string {
     return speciesSpriteSheets[species.tag] || foxWalkingAnimatedSheet;
 }
 
-// Preload animal corpse images using imageManager
-export const preloadAnimalCorpseImages = () => {
-    Object.values(speciesSpriteSheets).forEach(sheet => {
-        imageManager.preloadImage(sheet);
-    });
-    REGISTERED_DIRECTIONAL_SHEET_PRELOAD_URLS.forEach((url) => imageManager.preloadImage(url));
-};
+const corpseFlashCanvas = document.createElement('canvas');
+
+function paintFallen(
+  ctx: CanvasRenderingContext2D, cutout: WildlifeCutout, width: number, height: number,
+) {
+  paintWildlifeCutout(ctx, cutout, {
+    x: width / 2, y: height * 0.71, size: height, facing: 'right',
+    time: 0, gait: 0, moving: false, fallen: true,
+  });
+}
+
+function drawCutoutCorpseFrame(
+  canvas: HTMLCanvasElement, cutout: WildlifeCutout, size: { width: number; height: number },
+  flashAlpha = 0,
+): HTMLCanvasElement | null {
+  if (canvas.width !== size.width || canvas.height !== size.height) {
+    canvas.width = size.width;
+    canvas.height = size.height;
+  }
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.clearRect(0, 0, size.width, size.height);
+  paintFallen(ctx, cutout, size.width, size.height);
+  if (flashAlpha > 0) {
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-atop';
+    ctx.fillStyle = `rgba(255, 255, 255, ${flashAlpha})`;
+    ctx.fillRect(0, 0, size.width, size.height);
+    ctx.restore();
+  }
+  return canvas;
+}
 
 /**
  * Renders an animal corpse as a flipped animal sprite (facing right, upside down)
@@ -341,14 +372,13 @@ export const renderAnimalCorpse = (
   const screenX = corpse.posX;
   const screenY = corpse.posY;
 
-  // Get the appropriate sprite sheet based on species
-  const spriteSheetSrc = getCorpseSpriteSheet(corpse.animalSpecies);
-  const spriteSheet = imageManager.getImage(spriteSheetSrc);
+  const cutout = getWildlifeCutout(corpse.animalSpecies.tag);
+  const spriteSheet = cutout ? null : imageManager.getImage(getCorpseSpriteSheet(corpse.animalSpecies));
   
   // Get render size for this species
   const renderSize = getCorpseRenderSize(corpse.animalSpecies);
   
-  if (!spriteSheet || !spriteSheet.complete) {
+  if (!cutout && (!spriteSheet || !spriteSheet.complete || spriteSheet.naturalWidth === 0)) {
     renderCyberpunkAssetPlaceholder(ctx, {
       x: screenX,
       y: screenY,
@@ -382,6 +412,20 @@ export const renderAnimalCorpse = (
 
   // Move to corpse position with shake offset
   ctx.translate(screenX + shakeX, screenY + shakeY);
+  const corpseSpawnedAtMs = Number(corpse.spawnedAt.microsSinceUnixEpoch / 1000n);
+  const corpseFlashAgeMs = Math.max(0, currentTime - corpseSpawnedAtMs);
+  const flash = corpseFlashAgeMs < CORPSE_SPAWN_FLASH_MS
+    ? Math.min(0.95, 0.95 - corpseFlashAgeMs / CORPSE_SPAWN_FLASH_MS * 0.4)
+    : 0;
+
+  if (cutout) {
+    ctx.translate(-renderSize.width / 2, -renderSize.height / 2);
+    const frame = flash > 0 ? drawCutoutCorpseFrame(corpseFlashCanvas, cutout, renderSize, flash) : null;
+    if (frame) ctx.drawImage(frame, 0, 0);
+    else paintFallen(ctx, cutout, renderSize.width, renderSize.height);
+    ctx.restore();
+    return;
+  }
   
   // Flip vertically only (upside down but still facing right)
   ctx.scale(1, -1);
@@ -390,17 +434,14 @@ export const renderAnimalCorpse = (
   
   // Render the sprite frame (flipped vertically)
   ctx.drawImage(
-    spriteSheet,
+    spriteSheet!,
     sx, sy, frameWidth, frameHeight,  // Source rect from sprite sheet
     -renderSize.width / 2, -renderSize.height / 2, renderSize.width, renderSize.height  // Dest rect
   );
 
-  const corpseSpawnedAtMs = Number(corpse.spawnedAt.microsSinceUnixEpoch / 1000n);
-  const corpseFlashAgeMs = Math.max(0, currentTime - corpseSpawnedAtMs);
-  if (corpseFlashAgeMs < CORPSE_SPAWN_FLASH_MS) {
-    const flashAlpha = 1 - (corpseFlashAgeMs / CORPSE_SPAWN_FLASH_MS);
+  if (flash > 0) {
     ctx.globalCompositeOperation = 'source-atop';
-    ctx.fillStyle = `rgba(255, 255, 255, ${Math.min(0.95, 0.55 + flashAlpha * 0.4)})`;
+    ctx.fillStyle = `rgba(255, 255, 255, ${flash})`;
     ctx.fillRect(
       -renderSize.width / 2,
       -renderSize.height / 2,

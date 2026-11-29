@@ -1,0 +1,450 @@
+{
+  "plant_fiber_soggy": [
+    "SoggyPlantFiberPile",
+    6,
+    104,
+    210,
+    117
+  ],
+  "memory_shard": [
+    "MemoryShard",
+    46,
+    140,
+    132,
+    81
+  ],
+  "coral_fragments": [
+    "small_coral_cluster",
+    4,
+    25,
+    121,
+    98
+  ],
+  "shell": [
+    "shell_halves",
+    16,
+    29,
+    96,
+    66
+  ],
+  "shell_fragment": [
+    "micro_shell_fragment",
+    10,
+    19,
+    108,
+    92
+  ],
+  "whale_bone_fragment": [
+    "bone_chips",
+    4,
+    20,
+    121,
+    103
+  ],
+  "campfire": [
+    "campfire_off",
+    37,
+    69,
+    150,
+    114
+  ],
+  "campfire_off": [
+    "campfire_off",
+    37,
+    69,
+    150,
+    114
+  ],
+  "furnace_simple": [
+    "furnace_simple",
+    102,
+    165,
+    181,
+    218
+  ],
+  "large_furnace": [
+    "large_furnace_off",
+    71,
+    21,
+    234,
+    336
+  ],
+  "stash": [
+    "stash",
+    27,
+    42,
+    163,
+    142
+  ],
+  "wooden_storage_box": [
+    "wooden_storage_box",
+    92,
+    139,
+    200,
+    245
+  ],
+  "large_wood_box": [
+    "large_wood_box",
+    48,
+    226,
+    289,
+    158
+  ],
+  "repair_bench": [
+    "repair_bench",
+    79,
+    165,
+    226,
+    219
+  ],
+  "cooking_station": [
+    "cooking_station",
+    55,
+    150,
+    274,
+    234
+  ],
+  "refrigerator": [
+    "refrigerator",
+    58,
+    16,
+    108,
+    191
+  ],
+  "compost": [
+    "compost",
+    38,
+    121,
+    316,
+    260
+  ],
+  "tanning_rack": [
+    "tanning_rack",
+    56,
+    164,
+    271,
+    218
+  ],
+  "fish_trap": [
+    "fish_trap",
+    92,
+    152,
+    200,
+    230
+  ],
+  "beehive_wooden": [
+    "beehive_wooden",
+    110,
+    158,
+    164,
+    223
+  ],
+  "barbecue": [
+    "barbecue",
+    55,
+    78,
+    110,
+    140
+  ],
+  "scarecrow": [
+    "scarecrow",
+    8,
+    56,
+    368,
+    328
+  ],
+  "sleeping_bag": [
+    "sleeping_bag",
+    19,
+    112,
+    186,
+    112
+  ],
+  "shelter": [
+    "shelter",
+    5,
+    55,
+    372,
+    248
+  ],
+  "lantern_off": [
+    "lantern_off",
+    45,
+    14,
+    137,
+    196
+  ],
+  "hearth": [
+    "hearth",
+    23,
+    29,
+    183,
+    165
+  ],
+  "reed_rain_collector": [
+    "reed_rain_collector",
+    98,
+    80,
+    187,
+    303
+  ],
+  "burlap_sack": [
+    "burlap_sack",
+    84,
+    70,
+    218,
+    246
+  ],
+  "wood_door": [
+    "wood_door",
+    0,
+    0,
+    384,
+    384
+  ],
+  "metal_door": [
+    "metal_door",
+    0,
+    0,
+    384,
+    384
+  ],
+  "ancestral_ward": [
+    "ancestral_ward_off",
+    80,
+    38,
+    294,
+    352
+  ],
+  "signal_disruptor": [
+    "signal_disruptor_off",
+    94,
+    40,
+    251,
+    373
+  ],
+  "memory_beacon": [
+    "memory_beacon",
+    98,
+    21,
+    250,
+    408
+  ],
+  "bear_garlic": [
+    "BearGarlic",
+    31,
+    76,
+    162,
+    145
+  ],
+  "bog_cotton": [
+    "BogCotton",
+    18,
+    19,
+    187,
+    202
+  ],
+  "chicory": [
+    "Chicory",
+    27,
+    16,
+    170,
+    205
+  ],
+  "yarrow": [
+    "Yarrow",
+    23,
+    17,
+    177,
+    204
+  ],
+  "chamomile": [
+    "Chamomile",
+    20,
+    2,
+    185,
+    218
+  ],
+  "mint": [
+    "Mint",
+    28,
+    12,
+    169,
+    209
+  ],
+  "valerian": [
+    "Valerian",
+    32,
+    40,
+    159,
+    181
+  ],
+  "mugwort": [
+    "Mugwort",
+    30,
+    33,
+    165,
+    188
+  ],
+  "dogbane": [
+    "Dogbane",
+    18,
+    11,
+    188,
+    209
+  ],
+  "salsify": [
+    "Salsify",
+    37,
+    72,
+    149,
+    149
+  ],
+  "fennel": [
+    "Fennel",
+    25,
+    39,
+    174,
+    181
+  ],
+  "scurvy_grass": [
+    "ScurvyGrass",
+    31,
+    30,
+    161,
+    191
+  ],
+  "sea_plantain": [
+    "SeaPlantain",
+    25,
+    30,
+    174,
+    191
+  ],
+  "glasswort": [
+    "Glasswort",
+    32,
+    61,
+    159,
+    160
+  ],
+  "arctic_poppy": [
+    "ArcticPoppy",
+    64,
+    120,
+    96,
+    101
+  ],
+  "fly_agaric": [
+    "FlyAgaric",
+    13,
+    4,
+    197,
+    217
+  ],
+  "shaggy_ink_cap": [
+    "ShaggyInkCap",
+    30,
+    30,
+    162,
+    191
+  ],
+  "deadly_webcap": [
+    "DeadlyWebcap",
+    36,
+    19,
+    150,
+    201
+  ],
+  "destroying_angel": [
+    "DestroyingAngel",
+    23,
+    18,
+    176,
+    203
+  ],
+  "rowan_berries": [
+    "RowanBerries",
+    13,
+    45,
+    198,
+    176
+  ],
+  "cranberries": [
+    "Cranberries",
+    15,
+    69,
+    193,
+    152
+  ],
+  "belladonna": [
+    "Belladonna",
+    31,
+    51,
+    162,
+    170
+  ],
+  "henbane": [
+    "Henbane",
+    29,
+    48,
+    167,
+    173
+  ],
+  "datura": [
+    "Datura",
+    16,
+    11,
+    193,
+    210
+  ],
+  "wolfsbane": [
+    "Wolfsbane",
+    39,
+    3,
+    146,
+    218
+  ],
+  "seaweed": [
+    "SeaweedBed",
+    83,
+    165,
+    58,
+    57
+  ],
+  "field_cauldron": [
+    "field_cauldron",
+    36,
+    28,
+    184,
+    192
+  ],
+  "wolf_pelt": [
+    "wolf_pelt",
+    18,
+    63,
+    256,
+    162
+  ],
+  "fox_pelt": [
+    "fox_pelt",
+    36,
+    63,
+    216,
+    162
+  ],
+  "polar_bear_pelt": [
+    "polar_bear_pelt",
+    18,
+    68,
+    256,
+    157
+  ],
+  "walrus_pelt": [
+    "walrus_pelt",
+    9,
+    63,
+    270,
+    162
+  ]
+}

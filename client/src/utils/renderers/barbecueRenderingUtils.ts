@@ -1,9 +1,13 @@
 import { Barbecue } from '../../generated/types'; // Import generated Barbecue type
-import barbecueImage from '../../assets/doodads/barbecue.png'; // Direct import OFF state
-import barbecueOnImage from '../../assets/doodads/barbecue_on.png'; // Direct import ON state
+import originalBarbecueImage from '../../assets/doodads/barbecue.png';
+import originalBarbecueOnImage from '../../assets/doodads/barbecue_on.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { imageManager } from './imageManager'; // Import image manager
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const barbecueImage = getPaintedScenerySource('barbecue') ?? originalBarbecueImage;
+const barbecueOnImage = getPaintedScenerySource('barbecue_on') ?? originalBarbecueOnImage;
 
 // --- Constants directly used by this module or exported ---
 export const BARBECUE_WIDTH = 128;
@@ -35,6 +39,7 @@ const lastKnownServerBarbecueShakeTimes = new Map<string, number>();
 
 // --- Define Configuration ---
 const barbecueConfig: GroundEntityConfig<Barbecue> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
             return null;

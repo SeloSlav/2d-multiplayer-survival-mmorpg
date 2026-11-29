@@ -1,32 +1,56 @@
 import { WoodenStorageBox } from '../../generated/types'; // Import generated type
-import boxImage from '../../assets/doodads/wooden_storage_box.png'; // Direct import
-import largeBoxImage from '../../assets/doodads/large_wood_box.png'; // Large box image
-import refrigeratorImage from '../../assets/doodads/refrigerator.png'; // Refrigerator image
-import compostImage from '../../assets/doodads/compost.png'; // Compost image
-import tanningRackImage from '../../assets/doodads/tanning_rack.png';
-import backpackImage from '../../assets/doodads/burlap_sack.png'; // Backpack image
-import repairBenchImage from '../../assets/doodads/repair_bench.png'; // Repair bench image
-import cookingStationImage from '../../assets/doodads/cooking_station.png'; // Cooking station image
-import scarecrowImage from '../../assets/doodads/scarecrow.png'; // Scarecrow image (deters crows)
-import militaryRationImage from '../../assets/doodads/military_ration.png'; // Military ration image
-import militaryCrateImage from '../../assets/doodads/military_crate.png'; // Military crate (weather station - high-tier weapon)
-import mineCartImage from '../../assets/doodads/mine_cart.png'; // Mine cart image (quarry-exclusive)
-import fishTrapImage from '../../assets/doodads/fish_trap.png'; // Fish trap image (shore-only)
-import wildBeehiveImage from '../../assets/doodads/pile_honeycomb.png'; // Wild beehive image (forest-only)
-import playerBeehiveImage from '../../assets/doodads/beehive_wooden.png'; // Player-made beehive (produces honeycomb)
-import wolfPeltImage from '../../assets/items/wolf_pelt.png';
-import foxPeltImage from '../../assets/items/fox_pelt.png';
-import polarBearPeltImage from '../../assets/items/polar_bear_pelt.png';
-import walrusPeltImage from '../../assets/items/walrus_pelt.png';
-import alkFoodProcessorImage from '../../assets/doodads/alk_food_processor.png'; // Monument cooking station building
-import alkWeaponsDepotImage from '../../assets/doodads/alk_weapons_depot.png'; // Monument repair bench building
-import alkCompostImage from '../../assets/doodads/alk_compost.png'; // Monument compost building
+import originalBoxImage from '../../assets/doodads/wooden_storage_box.png';
+import originalLargeBoxImage from '../../assets/doodads/large_wood_box.png';
+import originalRefrigeratorImage from '../../assets/doodads/refrigerator.png';
+import originalCompostImage from '../../assets/doodads/compost.png';
+import originalTanningRackImage from '../../assets/doodads/tanning_rack.png';
+import originalBackpackImage from '../../assets/doodads/burlap_sack.png';
+import originalRepairBenchImage from '../../assets/doodads/repair_bench.png';
+import originalCookingStationImage from '../../assets/doodads/cooking_station.png';
+import originalScarecrowImage from '../../assets/doodads/scarecrow.png';
+import originalMilitaryRationImage from '../../assets/doodads/military_ration.png';
+import originalMilitaryCrateImage from '../../assets/doodads/military_crate.png';
+import originalMineCartImage from '../../assets/doodads/mine_cart.png';
+import originalFishTrapImage from '../../assets/doodads/fish_trap.png';
+import originalWildBeehiveImage from '../../assets/doodads/pile_honeycomb.png';
+import originalPlayerBeehiveImage from '../../assets/doodads/beehive_wooden.png';
+import originalWolfPeltImage from '../../assets/items/wolf_pelt.png';
+import originalFoxPeltImage from '../../assets/items/fox_pelt.png';
+import originalPolarBearPeltImage from '../../assets/items/polar_bear_pelt.png';
+import originalWalrusPeltImage from '../../assets/items/walrus_pelt.png';
+import originalAlkFoodProcessorImage from '../../assets/doodads/alk_food_processor.png';
+import originalAlkWeaponsDepotImage from '../../assets/doodads/alk_weapons_depot.png';
+import originalAlkCompostImage from '../../assets/doodads/alk_compost.png';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
 import { renderDecorativeBees } from './decorativeBeeRenderingUtils';
 import { isCompoundMonument } from '../../config/compoundBuildings';
 import { renderCyberpunkAssetPlaceholder } from './cyberpunkAssetPlaceholder';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const boxImage = getPaintedScenerySource('wooden_storage_box') ?? originalBoxImage;
+const largeBoxImage = getPaintedScenerySource('large_wood_box') ?? originalLargeBoxImage;
+const refrigeratorImage = getPaintedScenerySource('refrigerator') ?? originalRefrigeratorImage;
+const compostImage = getPaintedScenerySource('compost') ?? originalCompostImage;
+const tanningRackImage = getPaintedScenerySource('tanning_rack') ?? originalTanningRackImage;
+const backpackImage = getPaintedScenerySource('burlap_sack') ?? originalBackpackImage;
+const repairBenchImage = getPaintedScenerySource('repair_bench') ?? originalRepairBenchImage;
+const cookingStationImage = getPaintedScenerySource('cooking_station') ?? originalCookingStationImage;
+const scarecrowImage = getPaintedScenerySource('scarecrow') ?? originalScarecrowImage;
+const militaryRationImage = getPaintedScenerySource('military_ration') ?? originalMilitaryRationImage;
+const militaryCrateImage = getPaintedScenerySource('military_crate') ?? originalMilitaryCrateImage;
+const mineCartImage = getPaintedScenerySource('mine_cart') ?? originalMineCartImage;
+const fishTrapImage = getPaintedScenerySource('fish_trap') ?? originalFishTrapImage;
+const wildBeehiveImage = getPaintedScenerySource('pile_honeycomb') ?? originalWildBeehiveImage;
+const playerBeehiveImage = getPaintedScenerySource('beehive_wooden') ?? originalPlayerBeehiveImage;
+const wolfPeltImage = getPaintedScenerySource('wolf_pelt') ?? originalWolfPeltImage;
+const foxPeltImage = getPaintedScenerySource('fox_pelt') ?? originalFoxPeltImage;
+const polarBearPeltImage = getPaintedScenerySource('polar_bear_pelt') ?? originalPolarBearPeltImage;
+const walrusPeltImage = getPaintedScenerySource('walrus_pelt') ?? originalWalrusPeltImage;
+const alkFoodProcessorImage = getPaintedScenerySource('alk_food_processor') ?? originalAlkFoodProcessorImage;
+const alkWeaponsDepotImage = getPaintedScenerySource('alk_weapons_depot') ?? originalAlkWeaponsDepotImage;
+const alkCompostImage = getPaintedScenerySource('alk_compost') ?? originalAlkCompostImage;
 
 // --- Constants --- (Keep exportable if used elsewhere)
 export const BOX_WIDTH = 64; 
@@ -102,6 +126,7 @@ const lastKnownServerBoxShakeTimes = new Map<string, number>();
 
 // --- Define Configuration --- 
 const boxConfig: GroundEntityConfig<WoodenStorageBox> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
             return null; // Don't render if destroyed (handled by drawOverlay)
@@ -349,6 +374,7 @@ imageManager.preloadImage(cookingStationImage);
 imageManager.preloadImage(scarecrowImage);
 imageManager.preloadImage(militaryRationImage);
 imageManager.preloadImage(militaryCrateImage);
+imageManager.preloadImage(mineCartImage);
 imageManager.preloadImage(fishTrapImage);
 imageManager.preloadImage(wildBeehiveImage);
 imageManager.preloadImage(playerBeehiveImage);
@@ -538,6 +564,7 @@ function renderFishTrapWithWaterEffects(
     ctx.clip();
     
     // Draw normal fish trap
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(img, drawX, drawY, drawWidth, drawHeight);
     ctx.restore();
     
@@ -700,4 +727,4 @@ export function renderWoodenStorageBox(
     }
     
     // Health bar rendered via renderHealthBarOverlay (on top of world objects)
-} 
+}

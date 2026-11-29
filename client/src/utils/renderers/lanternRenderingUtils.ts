@@ -1,16 +1,26 @@
 import { Lantern } from '../../generated/types'; // Import generated Lantern type
-import lanternOnImage from '../../assets/doodads/lantern_on.png'; // Direct import ON
-import lanternOffImage from '../../assets/doodads/lantern_off.png'; // Direct import OFF
+import originalLanternOnImage from '../../assets/doodads/lantern_on.png';
+import originalLanternOffImage from '../../assets/doodads/lantern_off.png';
 // Ward images - on/off states for Ancestral Ward and Signal Disruptor
-import ancestralWardOnImage from '../../assets/doodads/ancestral_ward_on.png';
-import ancestralWardOffImage from '../../assets/doodads/ancestral_ward_off.png';
-import signalDisruptorOnImage from '../../assets/doodads/signal_disruptor_on.png';
-import signalDisruptorOffImage from '../../assets/doodads/signal_disruptor_off.png';
+import originalAncestralWardOnImage from '../../assets/doodads/ancestral_ward_on.png';
+import originalAncestralWardOffImage from '../../assets/doodads/ancestral_ward_off.png';
+import originalSignalDisruptorOnImage from '../../assets/doodads/signal_disruptor_on.png';
+import originalSignalDisruptorOffImage from '../../assets/doodads/signal_disruptor_off.png';
 // Memory Beacon - single sprite (particles indicate active state)
-import memoryBeaconImage from '../../assets/doodads/memory_beacon.png';
+import originalMemoryBeaconImage from '../../assets/doodads/memory_beacon.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { imageManager } from './imageManager'; // Import image manager
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const ancestralWardOnImage = getPaintedScenerySource('ancestral_ward_on') ?? originalAncestralWardOnImage;
+const ancestralWardOffImage = getPaintedScenerySource('ancestral_ward_off') ?? originalAncestralWardOffImage;
+const signalDisruptorOnImage = getPaintedScenerySource('signal_disruptor_on') ?? originalSignalDisruptorOnImage;
+const signalDisruptorOffImage = getPaintedScenerySource('signal_disruptor_off') ?? originalSignalDisruptorOffImage;
+const memoryBeaconImage = getPaintedScenerySource('memory_beacon') ?? originalMemoryBeaconImage;
+
+const lanternOnImage = getPaintedScenerySource('lantern_on') ?? originalLanternOnImage;
+const lanternOffImage = getPaintedScenerySource('lantern_off') ?? originalLanternOffImage;
 
 // === LANTERN TYPE CONSTANTS ===
 // Must match server-side constants in lantern.rs
@@ -102,6 +112,7 @@ const lastKnownServerLanternShakeTimes = new Map<string, number>();
 
 // --- Define Configuration ---
 const lanternConfig: GroundEntityConfig<Lantern> = {
+    imageSmoothing: true,
     // Return imported URL based on lantern type and state
     getImageSource: (entity) => {
         if (entity.isDestroyed) {

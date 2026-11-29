@@ -1,7 +1,10 @@
 import { Fumarole } from '../../generated/types'; // Import generated type
-import fumaroleImage from '../../assets/doodads/fumarole_new2.png'; // Fumarole sprite
+import originalFumaroleImage from '../../assets/doodads/fumarole_new2.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { imageManager } from './imageManager'; // Import image manager
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const fumaroleImage = getPaintedScenerySource('fumarole_new2') ?? originalFumaroleImage;
 
 // --- Constants ---
 export const FUMAROLE_WIDTH = 96; // Size for geothermal vent
@@ -39,6 +42,7 @@ const STEAM_HORIZONTAL_DRIFT = 20; // Max horizontal drift pixels per second
 
 // --- Define Configuration ---
 const fumaroleConfig: GroundEntityConfig<Fumarole> = {
+    imageSmoothing: true,
     getImageSource: (_entity) => {
         // Fumaroles always use the same sprite
         return fumaroleImage;

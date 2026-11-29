@@ -1,4 +1,6 @@
 import type { CornerWeights } from './dualGridCornerBlend';
+import { terrainTextureRepeatTiles } from '../../engine/presentation/world2d/painterlyTerrain';
+import { getProceduralBlendPair } from './dualGridProceduralBlendRegistry';
 
 const VERTEX_SHADER = `#version 300 es
 in vec2 a_position;
@@ -20,7 +22,7 @@ uniform sampler2D u_texA;
 uniform sampler2D u_texB;
 uniform vec2 u_worldOriginPx;
 uniform float u_quadSizePx;
-uniform float u_tileSizePx;
+uniform vec2 u_textureSpanPx;
 uniform vec4 u_wB; // TL, TR, BL, BR weights for terrain B
 
 float hash21(vec2 p) {
@@ -57,10 +59,8 @@ float luminance(vec3 rgb) {
 
 void main() {
   vec2 worldPx = u_worldOriginPx + v_uv * u_quadSizePx;
-  vec2 tileUv = fract(worldPx / max(u_tileSizePx, 1.0));
-
-  vec4 texA = texture(u_texA, tileUv);
-  vec4 texB = texture(u_texB, tileUv);
+  vec4 texA = texture(u_texA, worldPx / u_textureSpanPx.x);
+  vec4 texB = texture(u_texB, worldPx / u_textureSpanPx.y);
 
   float top = mix(u_wB.x, u_wB.y, v_uv.x);
   float bottom = mix(u_wB.z, u_wB.w, v_uv.x);
@@ -135,6 +135,7 @@ export interface RenderProceduralBeachSeaShorelineArgs {
 interface ImageSampler {
     width: number;
     height: number;
+    repeatTiles: number;
     data: Uint8ClampedArray;
 }
 
@@ -154,8 +155,8 @@ function smoothstep(edge0: number, edge1: number, x: number): number {
 }
 
 function hash21(x: number, y: number): number {
-    const px = fract(x * 0.1031);
-    const py = fract(y * 0.1031);
+    const px = fract(x * 123.34);
+    const py = fract(y * 456.21);
     const dotp = px * (py + 45.32) + py * (px + 45.32);
     return fract((px + dotp) * (py + dotp));
 }
@@ -191,7 +192,7 @@ function fbm(x: number, y: number): number {
 }
 
 function luminance(r: number, g: number, b: number): number {
-    return r * 0.299 + g * 0.587 + b * 0.114;
+    return (r * 0.299 + g * 0.587 + b * 0.114) / 255;
 }
 
 function cacheSetWithTrim<T>(map: Map<string, T>, key: string, value: T): void {
@@ -216,6 +217,7 @@ function getImageSampler(image: HTMLImageElement): ImageSampler | null {
     const sampler = {
         width: canvas.width,
         height: canvas.height,
+        repeatTiles: terrainTextureRepeatTiles(image),
         data: imageData.data,
     };
     imageSamplerCache.set(image, sampler);
@@ -228,8 +230,9 @@ function sampleRepeatRgb(
     worldY: number,
     tileSize: number
 ): { r: number; g: number; b: number } {
-    const u = fract(worldX / Math.max(tileSize, 1));
-    const v = fract(worldY / Math.max(tileSize, 1));
+    const span = Math.max(tileSize, 1) * sampler.repeatTiles;
+    const u = fract(worldX / span);
+    const v = fract(worldY / span);
     const x = Math.min(sampler.width - 1, Math.floor(u * sampler.width));
     const y = Math.min(sampler.height - 1, Math.floor(v * sampler.height));
     const idx = (y * sampler.width + x) * 4;
@@ -257,15 +260,18 @@ function computeBlendMask(
     const bottom = cornerWeightsB.bl + (cornerWeightsB.br - cornerWeightsB.bl) * u;
     const intention = Math.max(0, Math.min(1, top + (bottom - top) * v));
 
-    const edgeInfluence = 1 - smoothstep(0.18, 0.46, Math.abs(intention - 0.5));
-    const coarseNoise = fbm(worldX * 0.018, worldY * 0.018);
-    const fineNoise = fbm(worldX * 0.071 + 17, worldY * 0.071 - 9);
     const heightDelta = luminance(texB.r, texB.g, texB.b) - luminance(texA.r, texA.g, texA.b);
+    return shapeBlend(intention, heightDelta, blendNoise(worldX, worldY));
+}
 
-    let mask = intention;
-    mask += (coarseNoise - 0.5) * 0.30 * edgeInfluence;
-    mask += (fineNoise - 0.5) * 0.10 * edgeInfluence;
-    mask += heightDelta * 0.18 * edgeInfluence;
+function blendNoise(worldX: number, worldY: number): number {
+    return (fbm(worldX * 0.018, worldY * 0.018) - 0.5) * 0.30 +
+        (fbm(worldX * 0.071 + 17, worldY * 0.071 - 9) - 0.5) * 0.10;
+}
+
+function shapeBlend(intention: number, heightDelta: number, noise: number): number {
+    const edgeInfluence = 1 - smoothstep(0.18, 0.46, Math.abs(intention - 0.5));
+    const mask = intention + (noise + heightDelta * 0.18) * edgeInfluence;
     return smoothstep(0.4, 0.6, mask);
 }
 
@@ -543,7 +549,7 @@ export function initProceduralDualGridBlendWebGL(): ProceduralDualGridBlendConte
         'u_texB',
         'u_worldOriginPx',
         'u_quadSizePx',
-        'u_tileSizePx',
+        'u_textureSpanPx',
         'u_wB',
     ];
     const uLoc: Record<string, WebGLUniformLocation> = {};
@@ -588,7 +594,8 @@ function getTexture(wctx: ProceduralDualGridBlendContext, image: HTMLImageElemen
     if (!texture) return null;
 
     gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    // Both the screen quad UV and the CPU sampler start at the top of the image.
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.REPEAT);
@@ -649,7 +656,8 @@ export function renderProceduralDualGridLayer(
 
     gl.uniform2f(uLoc.u_worldOriginPx, worldOriginX, worldOriginY);
     gl.uniform1f(uLoc.u_quadSizePx, pixelSize);
-    gl.uniform1f(uLoc.u_tileSizePx, tileSize);
+    gl.uniform2f(uLoc.u_textureSpanPx,
+        terrainTextureRepeatTiles(imageA) * tileSize, terrainTextureRepeatTiles(imageB) * tileSize);
     gl.uniform4f(
         uLoc.u_wB,
         cornerWeightsB.tl,
@@ -701,6 +709,96 @@ export function renderProceduralDualGridLayerFallback(
     if (canvas) {
         cacheSetWithTrim(cpuLayerCache, key, canvas);
     }
+    return canvas;
+}
+
+type JunctionCorner = { terrain: string; image: HTMLImageElement };
+
+/**
+ * Blend several surfaces on one quad. Hard quarter clips leave square edges
+ * where material pairs overlap, so each corner contributes to one shared mix.
+ */
+export function renderProceduralTerrainJunction(
+    corners: readonly [JunctionCorner, JunctionCorner, JunctionCorner, JunctionCorner],
+    worldX: number, worldY: number, size: number, tileSize: number,
+): HTMLCanvasElement | null {
+    const key = ['junction', ...corners.map(({ terrain, image }) =>
+        `${terrain}:${image.currentSrc || image.src}`), worldX, worldY, size, tileSize].join('|');
+    const cached = cpuLayerCache.get(key);
+    if (cached) return cached;
+
+    const surfaces = new Map<string, JunctionCorner>();
+    for (const corner of corners) surfaces.set(corner.terrain, corner);
+    const materials = Array.from(surfaces.values());
+    const samplers = materials.map(({ image }) => getImageSampler(image));
+    if (samplers.some(sampler => !sampler)) return null;
+    const indices = corners.map(({ terrain }) => materials.findIndex(material => material.terrain === terrain));
+    const pairs = materials.flatMap(({ terrain: first }, index) =>
+        materials.slice(index + 1).map(({ terrain: second }, offset) => {
+            const other = index + offset + 1;
+            const config = getProceduralBlendPair(first, second);
+            const terrainB = config?.terrainB ?? (first < second ? second : first);
+            return terrainB === first ? [other, index] : [index, other];
+        }));
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx2d = canvas.getContext('2d');
+    if (!ctx2d) return null;
+
+    const { length } = materials;
+    const imageData = ctx2d.createImageData(size, size);
+    const weight = new Float32Array(length);
+    const shaped = new Float32Array(length);
+    const rgb = new Float32Array(length * 3);
+    const brightness = new Float32Array(length);
+    for (let y = 0; y < size; ++y) {
+        const v = (y + 0.5) / size;
+        for (let x = 0; x < size; ++x) {
+            const u = (x + 0.5) / size;
+            weight.fill(0);
+            weight[indices[0]] += (1 - u) * (1 - v);
+            weight[indices[1]] += u * (1 - v);
+            weight[indices[2]] += (1 - u) * v;
+            weight[indices[3]] += u * v;
+            shaped.set(weight);
+
+            const px = worldX + x + 0.5;
+            const py = worldY + y + 0.5;
+            const noise = blendNoise(px, py);
+            for (let i = 0; i < length; ++i) {
+                const { r, g, b } = sampleRepeatRgb(samplers[i]!, px, py, tileSize);
+                rgb[i * 3] = r;
+                rgb[i * 3 + 1] = g;
+                rgb[i * 3 + 2] = b;
+                brightness[i] = luminance(r, g, b);
+            }
+            for (const [a, b] of pairs) {
+                const available = weight[a] + weight[b];
+                if (available === 0) continue;
+                // Transfer pigment between pairs without changing their total
+                // contribution. With two active surfaces this is the normal edge.
+                const mix = shapeBlend(weight[b] / available, brightness[b] - brightness[a], noise);
+                const transfer = mix * available - weight[b];
+                shaped[a] -= transfer;
+                shaped[b] += transfer;
+            }
+
+            let total = 0;
+            const dest = (y * size + x) * 4;
+            for (let i = 0; i < length; ++i) total += Math.max(0, shaped[i]);
+            for (let channel = 0; channel < 3; ++channel) {
+                let color = 0;
+                for (let i = 0; i < length; ++i) {
+                    color += Math.max(0, shaped[i]) * rgb[i * 3 + channel];
+                }
+                imageData.data[dest + channel] = color / total;
+            }
+            imageData.data[dest + 3] = 255;
+        }
+    }
+    ctx2d.putImageData(imageData, 0, 0);
+    cacheSetWithTrim(cpuLayerCache, key, canvas);
     return canvas;
 }
 

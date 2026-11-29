@@ -1,7 +1,9 @@
 import { mark } from '../../utils/profiler';
 import { renderYSortedEntities } from '../../utils/renderers/renderingUtils';
 import { isPlayerHovered, renderPlayer } from '../../utils/renderers/playerRenderingUtils';
-import { renderEquippedItem } from '../../utils/renderers/equippedItemRenderingUtils';
+import { getPlayerSwingProgress, renderEquippedItem } from '../../utils/renderers/equippedItemRenderingUtils';
+import { cutoutPlayerReady, resolveCutoutHeldItem, resolvePlayerHeldItem } from '../presentation/world2d/cutoutPlayer';
+import { resolveWornArmor } from '../presentation/wornArmor';
 import { buildProjectileCollisionCircles } from '../../utils/renderers/projectileRenderingUtils';
 import { renderTreeCanopyShadowsOverlay } from '../../utils/renderers/treeRenderingUtils';
 import { renderSeaStackShadowsOverlay } from '../../utils/renderers/seaStackRenderingUtils';
@@ -285,31 +287,21 @@ export function renderEntityWorldPasses(options: RenderEntityWorldPassesOptions)
     const currentAnimFrame = moving ? currentAnimationFrame : currentIdleAnimationFrame;
     const heroImg: HTMLImageElement | null = heroWaterImageRef.current || heroImageRef.current;
 
-    if (heroImg) {
+    const cutoutReady = cutoutPlayerReady();
+    if (heroImg || cutoutReady) {
       const isOnline = activeConnections ? activeConnections.has(playerId) : false;
       const isHovered = currentWorldMouseX !== null && currentWorldMouseY !== null
         ? isPlayerHovered(currentWorldMouseX, currentWorldMouseY, player)
         : false;
 
       const equipment = activeEquipments.get(playerId);
-      let itemDef: any = null;
-      let itemImg: HTMLImageElement | null = null;
-
-      if (equipment && equipment.equippedItemDefId) {
-        const resolvedItemDef = itemDefinitions.get(equipment.equippedItemDefId.toString()) || null;
-        if (isLocalTopHalf) {
-          itemDef = resolvedItemDef;
-          itemImg = (resolvedItemDef ? itemImagesRef.current.get(resolvedItemDef.iconAssetName) : null) || null;
-        } else if (equipment.equippedItemInstanceId) {
-          const equippedItemInstance = inventoryItems.get(equipment.equippedItemInstanceId.toString());
-          if (equippedItemInstance && equippedItemInstance.quantity > 0) {
-            itemDef = resolvedItemDef;
-            itemImg = (resolvedItemDef ? itemImagesRef.current.get(resolvedItemDef.iconAssetName) : null) || null;
-          }
-        }
-      }
-
-      const canRenderItem = itemDef && itemImg && itemImg.complete && itemImg.naturalHeight !== 0;
+      const { itemDef, itemImg } = resolvePlayerHeldItem(
+        equipment, isLocalTopHalf, inventoryItems, itemDefinitions, itemImagesRef.current);
+      const cutoutItem = cutoutReady && equipment?.equippedItemInstanceId != null
+        ? resolveCutoutHeldItem(itemDef, itemImg, {
+          equipment, definitions: itemDefinitions, icons: itemImagesRef.current, nowMs, isLocal: isLocalTopHalf,
+        }) : null;
+      const canRenderItem = !cutoutItem && itemDef && itemImg && itemImg.complete && itemImg.naturalHeight !== 0;
       const itemBehindPlayer = player.direction === 'up' || player.direction === 'left';
       const renderSwimmingEquippedItem = () => {
         if (player.direction === 'up') {
@@ -363,6 +355,8 @@ export function renderEntityWorldPasses(options: RenderEntityWorldPassesOptions)
         true,
         undefined,
         isSwimmingInHotSpringWater,
+        { armor: resolveWornArmor(equipment, inventoryItems, itemDefinitions), item: cutoutItem,
+          swing: cutoutItem && equipment ? getPlayerSwingProgress(playerId, equipment, nowMs, localPlayerId) ?? 0 : 0 },
       );
 
       lastPositionsRef.current?.set(playerId, { x: player.positionX, y: player.positionY });

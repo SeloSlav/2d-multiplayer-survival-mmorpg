@@ -30,6 +30,7 @@ import tallGrassAlpineBTextureUrl from '../../assets/doodads/tall_grass_alpine_b
 
 // Beach grass — 8-frame horizontal strip (2048×256, 256×256 per frame)
 import animTallGrassBeachATextureUrl from '../../assets/doodads/anim_tall_grass_beach_a.png';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // =============================================================================
 // GRASS RENDERING CONSTANTS
@@ -128,6 +129,7 @@ const SWAYING_GRASS_TYPES = new Set<string>([
     'AlpinePatchD', // Will be available after bindings regeneration
     'TallGrassAlpineA', // Will be available after bindings regeneration
     'TallGrassAlpineB', // Will be available after bindings regeneration
+    GrassAppearanceType.BeachGrassA.tag,
 ]);
 
 // Grass types that should NOT have static rotation
@@ -214,6 +216,7 @@ const grassAssetPaths: Record<string, string> = {
     [GrassAppearanceType.PatchB.tag]: grass2TextureUrl,
     [GrassAppearanceType.PatchC.tag]: grass3TextureUrl,
     [GrassAppearanceType.PatchD.tag]: grass4TextureUrl,
+    [GrassAppearanceType.PatchE.tag]: grass4TextureUrl,
     [GrassAppearanceType.TallGrassA.tag]: tallGrassATextureUrl,
     [GrassAppearanceType.TallGrassB.tag]: tallGrassBTextureUrl,
     // Tundra grass variants
@@ -232,6 +235,34 @@ const grassAssetPaths: Record<string, string> = {
     'TallGrassAlpineB': tallGrassAlpineBTextureUrl,
     // Beach grass variants (animated strip)
     [GrassAppearanceType.BeachGrassA.tag]: animTallGrassBeachATextureUrl,
+};
+
+const meadow = getPaintedScenerySource('MeadowGrassTuft');
+const forest = getPaintedScenerySource('ForestGrassTuft');
+const tundra = getPaintedScenerySource('TundraGrassTuft');
+const sedge = getPaintedScenerySource('BogSedgeTuft');
+const dune = getPaintedScenerySource('BeachDuneTuft');
+const paintedGrass: Record<string, string | undefined> = {
+    PatchA: forest,
+    PatchB: meadow,
+    PatchC: forest,
+    PatchD: sedge,
+    PatchE: meadow,
+    TallGrassA: meadow,
+    TallGrassB: sedge,
+    TundraPatchA: tundra,
+    TundraPatchB: sedge,
+    TundraPatchC: tundra,
+    TundraPatchD: sedge,
+    TallGrassTundraA: sedge,
+    TallGrassTundraB: meadow,
+    AlpinePatchA: tundra,
+    AlpinePatchB: sedge,
+    AlpinePatchC: tundra,
+    AlpinePatchD: sedge,
+    TallGrassAlpineA: sedge,
+    TallGrassAlpineB: tundra,
+    [GrassAppearanceType.BeachGrassA.tag]: dune,
 };
 
 const grassTargetWidths: Record<string, number> = {
@@ -268,7 +299,9 @@ const grassTargetWidths: Record<string, number> = {
 const DEFAULT_GRASS_WIDTH = 72; // Default for any unmapped types
 
 // Preload all grass images
-Object.values(grassAssetPaths).forEach(path => imageManager.preloadImage(path));
+for (const [tag, fallback] of Object.entries(grassAssetPaths)) {
+    imageManager.preloadImage(paintedGrass[tag] ?? fallback);
+}
 
 // =============================================================================
 // LOD & CULLING HELPERS
@@ -328,7 +361,8 @@ export function renderGrass(
 
     // Get image
     const tag = grass.appearanceType.tag;
-    const imgSrc = grassAssetPaths[tag];
+    const painted = paintedGrass[tag];
+    const imgSrc = painted ?? grassAssetPaths[tag];
     if (!imgSrc) return;
     
     const img = imageManager.getImage(imgSrc);
@@ -349,7 +383,7 @@ export function renderGrass(
         return;
     }
 
-    const isBeachGrassStrip = tag === BEACH_GRASS_TAG;
+    const isBeachGrassStrip = tag === BEACH_GRASS_TAG && !painted;
     const beachFrame =
         isBeachGrassStrip && grassAnimationEnabled
             ? beachGrassFrameIndex(nowMs, grass.swayOffsetSeed, chunkWeather, grass.chunkIndex)
@@ -385,7 +419,10 @@ export function renderGrass(
                 dh
             );
         } else {
+            const oldSmoothing = ctx.imageSmoothingEnabled;
+            if (painted) ctx.imageSmoothingEnabled = true;
             ctx.drawImage(img, dx, dy, dw, dh);
+            ctx.imageSmoothingEnabled = oldSmoothing;
         }
     };
 
@@ -417,7 +454,7 @@ export function renderGrass(
     const weatherSwayMult = chunkWeather ? getWeatherSwayMultiplier(chunkWeather, grass.chunkIndex) : 1.0;
     
     // Calculate sway animation (only for near/mid LOD and swaying types)
-    const canSway = grassAnimationEnabled && shouldGrassSway(tag) && weatherSwayMult > 0;
+    const canSway = grassAnimationEnabled && !isBeachGrassStrip && shouldGrassSway(tag) && weatherSwayMult > 0;
     const swayOffset = (seed % 1000) / 1000.0;
     let swayAngleDeg = 0;
     

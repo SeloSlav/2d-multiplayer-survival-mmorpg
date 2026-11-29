@@ -25,6 +25,7 @@ import memoryImage from '../../assets/doodads/memory.png'; // Memory ore node im
 import { drawDynamicGroundShadow } from './shadowUtils'; // Import shadow utils
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // Configuration constants
 const TARGET_STONE_WIDTH_PX = 120; // Target width on screen
@@ -37,6 +38,13 @@ const clientStoneShakeStartTimes = new Map<string, number>(); // stoneId -> clie
 const lastKnownServerStoneShakeTimes = new Map<string, number>(); // stoneId -> last known server timestamp
 
 type StoneOreType = 'stone' | 'metal' | 'sulfur' | 'memory';
+
+const stoneImages: Record<StoneOreType, string> = {
+  stone: getPaintedScenerySource('stone') ?? stoneImage,
+  metal: getPaintedScenerySource('metal') ?? metalImage,
+  sulfur: getPaintedScenerySource('sulfur') ?? sulfurImage,
+  memory: getPaintedScenerySource('memory') ?? memoryImage,
+};
 
 function normalizeOreType(oreType: string | undefined): StoneOreType {
   const s = (oreType ?? 'stone').toLowerCase();
@@ -527,6 +535,7 @@ export function renderStoneDestructionEffects(
     
     activeStoneDestructions.forEach((effect, stoneId) => {
         const elapsed = nowMs - effect.startTime;
+        if (elapsed < 0) return;
         const progress = elapsed / effect.duration;
         
         if (progress >= 1) {
@@ -687,25 +696,8 @@ export function cleanupStoneDestructionEffect(stoneId: string): void {
 
 // Define the configuration for rendering stones
 const stoneConfig: GroundEntityConfig<Stone> = {
-    // shouldRender: (entity) => entity.health > 0, // Removed: Filtering should happen before calling renderStone
-
-    getImageSource: (entity) => {
-        // Determine which image to use based on ore type
-        // Note: oreType field will be available after bindings are regenerated
-        const oreType = (entity as any).oreType;
-        if (oreType) {
-            // Check the ore type variant (assuming it's an enum/tagged union)
-            if (oreType.tag === 'Metal' || oreType === 'Metal') {
-                return metalImage;
-            } else if (oreType.tag === 'Sulfur' || oreType === 'Sulfur') {
-                return sulfurImage;
-            } else if (oreType.tag === 'Memory' || oreType === 'Memory') {
-                return memoryImage;
-            }
-        }
-        // Default to stone image
-        return stoneImage;
-    },
+    imageSmoothing: true,
+    getImageSource: (entity) => stoneImages[getStoneOreType(entity)],
 
     getTargetDimensions: (img, _entity) => {
         // Calculate scaling factor based on target width
@@ -922,10 +914,7 @@ const stoneConfig: GroundEntityConfig<Stone> = {
 };
 
 // Preload all ore node images
-imageManager.preloadImage(stoneImage);
-imageManager.preloadImage(metalImage);
-imageManager.preloadImage(sulfurImage);
-imageManager.preloadImage(memoryImage);
+Object.values(stoneImages).forEach(source => imageManager.preloadImage(source));
 
 /**
  * Renders a single stone entity onto the canvas using the generic renderer.

@@ -17,6 +17,10 @@ import {
 } from '../../config/compoundBuildings';
 import { drawDynamicGroundShadow } from './shadowUtils';
 import { SEA_BARREL_WATER_CONFIG } from './barrelRenderingUtils';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+import { paintCutoutFlame } from '../../engine/presentation/world2d/cutoutFlame';
+import { getStaticMonumentCampfireFireAnchorWorld } from './campfireRenderingUtils';
+import { isCampfireFireWebGLOverlayAvailable } from './campfireFireOverlayUtils';
 
 /** Isometric hut/lodge doodads: footprint extends down-right; shadow needs R(45° CW) * S(1, 0.5).
  * Alpine village buildings (av_lodge, av_hut, av_banya) excluded - they use normal dynamic shadows. */
@@ -38,31 +42,35 @@ const failedImages: Set<string> = new Set();
 /**
  * Load a single building image with explicit dynamic import
  */
-function loadImage(imageName: string, importPromise: Promise<{ default: string }>): void {
+function loadImage(imageName: string, loadOriginal?: () => Promise<{ default: string }>): void {
     if (buildingImages.has(imageName) || loadingImages.has(imageName) || failedImages.has(imageName)) return;
-    
+
     loadingImages.add(imageName);
-    importPromise.then((module) => {
+    const fetchImage = (source: string) => new Promise<HTMLImageElement>((resolve, reject) => {
         const img = new Image();
         img.decoding = 'async';
-        img.onload = () => {
-            buildingImages.set(imageName, img);
-            loadingImages.delete(imageName);
-            if (import.meta.env.DEV) {
-                console.log(`[Monument] ✅ Loaded: ${imageName}`);
-            }
-        };
-        img.onerror = (e) => {
-            loadingImages.delete(imageName);
-            failedImages.add(imageName); // Mark as failed to prevent retry loops
-            console.error(`[Monument] ❌ Failed to load: ${imageName}, URL was: ${module.default}`, e);
-        };
-        img.src = module.default;
-    }).catch((err) => {
-        loadingImages.delete(imageName);
-        failedImages.add(imageName); // Mark as failed to prevent retry loops
-        console.error(`[Monument] ❌ Import failed for: ${imageName}`, err);
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = source;
     });
+    const load = async () => {
+        const painted = getPaintedScenerySource(imageName);
+        if (painted) {
+            try {
+                return await fetchImage(painted);
+            } catch (error) {
+                if (!loadOriginal) throw error;
+            }
+        }
+        if (!loadOriginal) throw new Error('No image source for ' + imageName);
+        return fetchImage((await loadOriginal()).default);
+    };
+    void load().then((img) => {
+        buildingImages.set(imageName, img);
+    }).catch((err) => {
+        failedImages.add(imageName);
+        console.error('[Monument] Failed to load image', imageName, err);
+    }).finally(() => loadingImages.delete(imageName));
 }
 
 /**
@@ -71,13 +79,13 @@ function loadImage(imageName: string, importPromise: Promise<{ default: string }
  * Safe to call multiple times; loadImage dedupes.
  */
 export function preloadAlkCompoundCriticalImages(): void {
-    loadImage('shed.png', import('../../assets/doodads/shed.png?url'));
-    loadImage('garage.png', import('../../assets/doodads/garage.png?url'));
-    loadImage('warehouse.png', import('../../assets/doodads/warehouse.png?url'));
-    loadImage('barracks.png', import('../../assets/doodads/barracks.png?url'));
-    loadImage('fuel_depot.png', import('../../assets/doodads/fuel_depot.png?url'));
-    loadImage('alk_food_processor.png', import('../../assets/doodads/alk_food_processor.png?url'));
-    loadImage('alk_weapons_depot.png', import('../../assets/doodads/alk_weapons_depot.png?url'));
+    loadImage('shed.png', () => import('../../assets/doodads/shed.png?url'));
+    loadImage('garage.png', () => import('../../assets/doodads/garage.png?url'));
+    loadImage('warehouse.png', () => import('../../assets/doodads/warehouse.png?url'));
+    loadImage('barracks.png', () => import('../../assets/doodads/barracks.png?url'));
+    loadImage('fuel_depot.png', () => import('../../assets/doodads/fuel_depot.png?url'));
+    loadImage('alk_food_processor.png', () => import('../../assets/doodads/alk_food_processor.png?url'));
+    loadImage('alk_weapons_depot.png', () => import('../../assets/doodads/alk_weapons_depot.png?url'));
 }
 
 function scheduleNonCriticalMonumentPreload(run: () => void): void {
@@ -90,61 +98,61 @@ function scheduleNonCriticalMonumentPreload(run: () => void): void {
 
 function preloadRemainingMonumentImages(): void {
     // Shipwreck monument images (hull1, hull2, hull3, etc.)
-    loadImage('hull1.png', import('../../assets/doodads/hull1.png?url'));
-    loadImage('hull2.png', import('../../assets/doodads/hull2.png?url'));
-    loadImage('hull3.png', import('../../assets/doodads/hull3.png?url'));
-    loadImage('hull4.png', import('../../assets/doodads/hull4.png?url'));
-    loadImage('hull5.png', import('../../assets/doodads/hull5.png?url'));
-    loadImage('hull6.png', import('../../assets/doodads/hull6.png?url'));
-    loadImage('hull7.png', import('../../assets/doodads/hull7.png?url'));
+    loadImage('hull1.png', () => import('../../assets/doodads/hull1.png?url'));
+    loadImage('hull2.png', () => import('../../assets/doodads/hull2.png?url'));
+    loadImage('hull3.png', () => import('../../assets/doodads/hull3.png?url'));
+    loadImage('hull4.png', () => import('../../assets/doodads/hull4.png?url'));
+    loadImage('hull5.png', () => import('../../assets/doodads/hull5.png?url'));
+    loadImage('hull6.png', () => import('../../assets/doodads/hull6.png?url'));
+    loadImage('hull7.png', () => import('../../assets/doodads/hull7.png?url'));
     
     // Fishing village monument images (Aleut-style village)
-    loadImage('fv_campfire.png', import('../../assets/doodads/fv_campfire.png?url')); // Visual campfire at center
-    loadImage('fv_lodge.png', import('../../assets/doodads/fv_lodge.png?url'));
-    loadImage('fv_hut2.png', import('../../assets/doodads/fv_hut2.png?url'));
-    loadImage('fv_hut3.png', import('../../assets/doodads/fv_hut3.png?url'));
-    loadImage('fv_drying_rack.png', import('../../assets/doodads/fv_drying_rack.png?url'));
+    loadImage('fv_campfire.png', () => import('../../assets/doodads/fv_campfire.png?url')); // Visual campfire at center
+    loadImage('fv_lodge.png', () => import('../../assets/doodads/fv_lodge.png?url'));
+    loadImage('fv_hut2.png', () => import('../../assets/doodads/fv_hut2.png?url'));
+    loadImage('fv_hut3.png', () => import('../../assets/doodads/fv_hut3.png?url'));
+    loadImage('fv_drying_rack.png', () => import('../../assets/doodads/fv_drying_rack.png?url'));
     
     // Whale Bone Graveyard monument images (ancient whale bone graveyard on beach)
     // Note: Campfire is a functional monument placeable, not a visual doodad
-    loadImage('wbg_ribcage.png', import('../../assets/doodads/wbg_ribcage.png?url'));
-    loadImage('wbg_skull.png', import('../../assets/doodads/wbg_skull.png?url'));
-    loadImage('wbg_spine.png', import('../../assets/doodads/wbg_spine.png?url'));
-    loadImage('wbg_jawbone.png', import('../../assets/doodads/wbg_jawbone.png?url'));
-    loadImage('wbg_hermit_hut.png', import('../../assets/doodads/wbg_hermit_hut.png?url'));
+    loadImage('wbg_ribcage.png', () => import('../../assets/doodads/wbg_ribcage.png?url'));
+    loadImage('wbg_skull.png', () => import('../../assets/doodads/wbg_skull.png?url'));
+    loadImage('wbg_spine.png', () => import('../../assets/doodads/wbg_spine.png?url'));
+    loadImage('wbg_jawbone.png', () => import('../../assets/doodads/wbg_jawbone.png?url'));
+    loadImage('wbg_hermit_hut.png', () => import('../../assets/doodads/wbg_hermit_hut.png?url'));
     
     // Hunting Village monument images (boreal Aleutian-style hunting village in forest)
     // Uses fv_campfire.png for the campfire (shared with fishing village)
-    loadImage('hv_lodge.png', import('../../assets/doodads/hv_lodge.png?url'));
-    loadImage('hv_hut2.png', import('../../assets/doodads/hv_hut2.png?url'));
-    loadImage('hv_hut3.png', import('../../assets/doodads/hv_hut3.png?url'));
-    loadImage('hv_drying_rack.png', import('../../assets/doodads/hv_drying_rack.png?url'));
-    loadImage('scarecrow.png', import('../../assets/doodads/scarecrow.png?url'));
+    loadImage('hv_lodge.png', () => import('../../assets/doodads/hv_lodge.png?url'));
+    loadImage('hv_hut2.png', () => import('../../assets/doodads/hv_hut2.png?url'));
+    loadImage('hv_hut3.png', () => import('../../assets/doodads/hv_hut3.png?url'));
+    loadImage('hv_drying_rack.png', () => import('../../assets/doodads/hv_drying_rack.png?url'));
+    loadImage('scarecrow.png', () => import('../../assets/doodads/scarecrow.png?url'));
     
     // Crashed Research Drone monument images (tundra crash site)
-    loadImage('cd_drone.png', import('../../assets/doodads/cd_drone.png?url'));
+    loadImage('cd_drone.png', () => import('../../assets/doodads/cd_drone.png?url'));
     
     // Hot Spring monument images (abandoned bath house shack)
-    loadImage('hs_shack.png', import('../../assets/doodads/hs_shack.png?url'));
+    loadImage('hs_shack.png', () => import('../../assets/doodads/hs_shack.png?url'));
     
     // Weather Station monument images (central building + alpine radar dishes)
-    loadImage('ws_station.png', import('../../assets/doodads/ws_station.png?url'));
-    loadImage('ws_radar.png', import('../../assets/doodads/ws_radar.png?url'));
+    loadImage('ws_station.png', () => import('../../assets/doodads/ws_station.png?url'));
+    loadImage('ws_radar.png', () => import('../../assets/doodads/ws_radar.png?url'));
     
     // Wolf Den monument images (tundra wolf mound)
-    loadImage('wd_mound.png', import('../../assets/doodads/wd_mound.png?url'));
+    loadImage('wd_mound.png', () => import('../../assets/doodads/wd_mound.png?url'));
     
     // Alpine Village monument images (lodge, huts, banya, campfire + scatter doodads)
-    loadImage('av_lodge.png', import('../../assets/doodads/av_lodge.png?url'));
-    loadImage('av_campfire.png', import('../../assets/doodads/av_campfire.png?url'));
-    loadImage('av_hut.png', import('../../assets/doodads/av_hut.png?url'));
-    loadImage('av_banya.png', import('../../assets/doodads/av_banya.png?url'));
-    loadImage('av_drying_rack.png', import('../../assets/doodads/av_drying_rack.png?url'));
-    loadImage('av_weather_station_mast.png', import('../../assets/doodads/av_weather_station_mast.png?url'));
+    loadImage('av_lodge.png', () => import('../../assets/doodads/av_lodge.png?url'));
+    loadImage('av_campfire.png', () => import('../../assets/doodads/av_campfire.png?url'));
+    loadImage('av_hut.png', () => import('../../assets/doodads/av_hut.png?url'));
+    loadImage('av_banya.png', () => import('../../assets/doodads/av_banya.png?url'));
+    loadImage('av_drying_rack.png', () => import('../../assets/doodads/av_drying_rack.png?url'));
+    loadImage('av_weather_station_mast.png', () => import('../../assets/doodads/av_weather_station_mast.png?url'));
 
     // Aleutian whale oil road lampposts (along dirt roads)
-    loadImage('road_lamp.png', import('../../assets/doodads/road_lamp.png?url'));
-    loadImage('road_lamp_off.png', import('../../assets/doodads/road_lamp_off.png?url'));
+    loadImage('road_lamp.png', () => import('../../assets/doodads/road_lamp.png?url'));
+    loadImage('road_lamp_off.png', () => import('../../assets/doodads/road_lamp_off.png?url'));
 }
 
 /**
@@ -239,11 +247,11 @@ export function getBuildingImage(imagePath: string): HTMLImageElement | null {
         };
     
         const loader = imageMap[imagePath];
-        if (loader) {
+        if (loader || getPaintedScenerySource(imagePath)) {
             if (import.meta.env.DEV) {
                 console.log(`[Monument] Starting load for: ${imagePath}`);
             }
-            loadImage(imagePath, loader());
+            loadImage(imagePath, loader);
     } else {
         // No loader for this image - mark as failed to prevent retry spam
         // Log only once to notify developers
@@ -491,6 +499,7 @@ export function renderMonument(
     const drawY = worldY - building.height + building.anchorYOffset;
     
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
     
     // ===== TRANSPARENCY WHEN PLAYER IS BEHIND =====
     // Similar to ALK central compound - only trigger when player is in inner 50% of building
@@ -613,6 +622,13 @@ export function renderMonument(
         );
     } else {
         ctx.drawImage(img, drawX, drawY, building.width, building.height);
+        if (building.imagePath === 'fv_campfire.png' && !isCampfireFireWebGLOverlayAvailable()) {
+            const paintedFire = getPaintedScenerySource(building.imagePath);
+            if (paintedFire && img.src.endsWith(paintedFire)) {
+                const anchor = getStaticMonumentCampfireFireAnchorWorld(worldX, worldY);
+                paintCutoutFlame(ctx, anchor.x, anchor.y, (nowMs ?? Date.now()) * 0.001, 1.6);
+            }
+        }
         if (isPoleOrRadarInWater) {
             const { fraction: waterLineFraction, lineStartFrac, lineEndFrac } = getMonumentWaterLineLayout(building.imagePath);
             const waterLineWorldY = drawY + building.height * waterLineFraction;

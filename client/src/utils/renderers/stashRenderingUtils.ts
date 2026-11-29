@@ -1,8 +1,11 @@
 import { Stash } from '../../generated/types';
-import stashImageSrc from '../../assets/doodads/stash.png';
+import originalStashImageSrc from '../../assets/doodads/stash.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const stashImageSrc = getPaintedScenerySource('stash') ?? originalStashImageSrc;
 
 // --- Constants ---
 export const STASH_WIDTH = 48; // Adjust as needed
@@ -16,6 +19,7 @@ const clientStashShakeStartTimes = new Map<string, number>(); // stashId -> clie
 const lastKnownServerStashShakeTimes = new Map<string, number>();
 
 const stashConfig: GroundEntityConfig<Stash> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         if (entity.isDestroyed || entity.isHidden) {
             return null;

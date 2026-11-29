@@ -8,6 +8,7 @@ import {
 import { UNDERWATER_TINT_FILTER } from './underwaterEffectsUtils';
 import { drawShorelineWaterLine, drawUnderwaterShadowOnly } from './swimmingEffectsUtils';
 import { renderCyberpunkAssetPlaceholder } from './cyberpunkAssetPlaceholder';
+import { getWildlifeCutout, paintWildlifeCutout } from '../../engine/presentation/world2d/cutoutWildlife';
 
 // Import breeding data types for age-based rendering
 import type { CaribouBreedingData, WalrusBreedingData, CaribouAgeStage, WalrusAgeStage } from '../../generated/types';
@@ -43,7 +44,6 @@ import drownedWatchWalkingAnimatedSheet from '../../assets/drowned_watch_walking
 import {
     getWildAnimalSplitSheetUrl,
     getWildAnimalDirectionalStripLayout,
-    REGISTERED_DIRECTIONAL_SHEET_PRELOAD_URLS,
 } from './wildAnimalSplitSheetConfig';
 import {
     getDirectionalWalkingStripSourceRect,
@@ -1121,16 +1121,15 @@ export function renderWildAnimal({
     // --- Flash Logic ---
     const isFlashing = effectiveHitElapsed < ANIMAL_HIT_FLASH_DURATION_MS;
 
-    // Get sprite sheet for this species (all animals use sprite sheets now)
-    // Use flying sprite sheet for birds when they are flying
-    // Birds use flying sprites when isFlying is true, walking sprites otherwise
-    const isBird = animal.species.tag === 'Tern' || animal.species.tag === 'Crow';
+    const cutout = getWildlifeCutout(animal.species.tag);
+    const isBird = animal.species.tag === 'Tern' || animal.species.tag === 'Crow' ||
+        (cutout !== null && animal.species.tag === 'SnowyOwl');
     const useFlying = isBird && animal.isFlying === true;
     const useAnimated = usesAnimatedSpritesheet(animal.species);
     const splitSheetUrl = getWildAnimalSplitSheetUrl(animal.species.tag, animal.facingDirection);
     const useDirectionalSplitSheet = splitSheetUrl !== undefined;
     const spriteSheetSrc = splitSheetUrl ?? getSpriteSheet(animal.species, useFlying);
-    const spriteSheetImage = imageManager.getImage(spriteSheetSrc);
+    const spriteSheetImage = cutout ? null : imageManager.getImage(spriteSheetSrc);
 
     // Get the appropriate frame dimensions based on sprite type
     let animatedConfig = useAnimated ? getAnimatedConfig(animal.species) : undefined;
@@ -1164,8 +1163,9 @@ export function renderWildAnimal({
 
     // Walk cycle driven by actual interpolated motion (matches feet to screen travel; avoids wall-clock / server-velocity mismatch).
     let calculatedAnimFrame = 0;
-    if (useAnimated && movementState && animatedConfig) {
-        const cols = animatedConfig.cols;
+    let movingCutout = false;
+    if (movementState && (cutout || (useAnimated && animatedConfig))) {
+        const cols = animatedConfig?.cols ?? 4;
         const prx = movementState.prevRenderX ?? renderPosX;
         const pry = movementState.prevRenderY ?? renderPosY;
         const rawStep = Math.hypot(renderPosX - prx, renderPosY - pry);
@@ -1181,6 +1181,7 @@ export function renderWildAnimal({
         let phase = movementState.walkPhase ?? 0;
         const stridePx = Math.max(8, renderWidth * WALK_STRIDE_PER_INDEX_FACTOR);
         const stateTag = animal.state.tag;
+        movingCutout = isMovingVisual || LOCOMOTING_ANIMAL_STATE_TAGS.has(stateTag);
 
         if (isMovingVisual) {
             movementState.lastVisualHoldMs = undefined;
@@ -1244,13 +1245,11 @@ export function renderWildAnimal({
 
     // Enable crisp pixel scaling for animated sprites (nearest-neighbor instead of bilinear)
     // This keeps pixel art sharp when scaling up (e.g., 48x48 sprite rendered at 72x72)
-    if (useAnimated) {
-        ctx.imageSmoothingEnabled = false;
-    }
+    if (useAnimated) ctx.imageSmoothingEnabled = Boolean(cutout);
 
     // Note: No horizontal flipping needed - sprite sheets have all 4 directions
     // Legacy flipping is only used for static images that don't have sprite sheets
-    const shouldFlip = !useSpriteSheet && animal.facingDirection === "right";
+    const shouldFlip = !cutout && !useSpriteSheet && animal.facingDirection === "right";
     if (shouldFlip) {
         ctx.scale(-1, 1); // Flip horizontally
         ctx.translate(-renderPosX * 2, 0); // Adjust position after flipping
@@ -1260,7 +1259,7 @@ export function renderWildAnimal({
     const isCrabOnWater = animal.species.tag === 'BeachCrab' && isOnWaterTile?.(renderPosX, renderPosY) === true;
 
     // Skip shadow for entities with shadowRadius 0 (bees, sharks)
-    if (props.shadowRadius > 0) {
+    if (props.shadowRadius > 0 && !(cutout && isCrabOnWater)) {
         ctx.save();
 
         // At noon the silhouette shadow sits slightly below the feet; nudge pivot up (only this window).
@@ -1311,6 +1310,10 @@ export function renderWildAnimal({
             ctx.fill();
             ctx.filter = 'none';
 
+        } else if (cutout) {
+            ctx.filter = 'blur(2px)';
+            drawShadow(ctx, renderPosX + shakeX, renderY + renderHeight * 0.80 + 2,
+                renderWidth * (cutout.kind === 'hare' ? 0.24 : 0.33), renderHeight * 0.08, 0.28);
         } else if (useSpriteSheet && animalImage) {
             // Animated animals are common in herds. Avoid regenerating a per-frame silhouette
             // shadow; the player-style oval is stable, cheap, and still grounds the sprite.
@@ -1404,7 +1407,38 @@ export function renderWildAnimal({
         ctx.filter = UNDERWATER_TINT_FILTER;
     }
 
-    if (useImageFallback) {
+    if (cutout) {
+        const anchor = isShark ? 0.66 : isJellyfishCreature ? 0.90 : 0.80;
+        const attackTime = animal.lastAttackTime?.microsSinceUnixEpoch;
+        const pose = {
+            x: renderPosX + shakeX, y: renderY + renderHeight * anchor,
+            time: nowMs / 1000, size: renderHeight, facing: animal.facingDirection,
+            gait: (movementState.walkPhase ?? 0) * Math.PI * (cutout.kind === 'hare' ? 0.85 : 0.5),
+            moving: movingCutout, flying: animal.isFlying,
+            swimming: animal.state.tag === 'Swimming' || animal.state.tag === 'SwimmingChase',
+            secondsSinceAttack: attackTime == null ? undefined : (nowMs - Number(attackTime / 1000n)) / 1000,
+        };
+        if ((isFlashing || isCrabOnWater) && offscreenCtx) {
+            const width = Math.ceil(renderWidth);
+            const height = Math.ceil(renderHeight);
+            offscreenCanvas.width = width;
+            offscreenCanvas.height = height;
+            paintWildlifeCutout(offscreenCtx, cutout, { ...pose, x: width / 2, y: height * anchor });
+            if (isCrabOnWater) {
+                drawUnderwaterShadowOnly(ctx, offscreenCanvas, 0, 0, renderX, renderY,
+                    renderWidth, renderHeight, false, offscreenCanvas);
+            }
+            if (isFlashing) {
+                offscreenCtx.globalCompositeOperation = 'source-atop';
+                offscreenCtx.fillStyle = `rgba(255, 255, 255, ${getAnimalFlashAlpha(animal)})`;
+                offscreenCtx.fillRect(0, 0, width, height);
+                offscreenCtx.globalCompositeOperation = 'source-over';
+            }
+            ctx.drawImage(offscreenCanvas, renderX, renderY, renderWidth, renderHeight);
+        } else {
+            paintWildlifeCutout(ctx, cutout, pose);
+        }
+    } else if (useImageFallback) {
         // Draw fallback colored shape with shake applied
         const centerX = renderPosX + shakeX; // Use interpolated position
         const centerY = renderPosY + shakeY; // Use interpolated position
@@ -1659,51 +1693,6 @@ export function renderWildAnimal({
     }
 
     ctx.restore();
-}
-
-// Preload wild animal images using imageManager
-export function preloadWildAnimalImages(): void {
-    // Animated sprite sheets (4x4 or 6x4 layout)
-    const animatedSpriteSheets = [
-        // Wildlife - 4x4 animated
-        walrusWalkingAnimatedSheet,
-        foxWalkingAnimatedSheet,
-        tundraWolfWalkingAnimatedSheet,
-        ternWalkingAnimatedSheet,
-        crowWalkingAnimatedSheet,
-        wolverineWalkingAnimatedSheet,
-        caribouWalkingAnimatedSheet,
-        salmonSharkWalkingAnimatedSheet,
-        jellyfishWalkingAnimatedSheet,
-        crabWalkingAnimatedSheet, // BeachCrab - 4x4 animated
-        voleWalkingAnimatedSheet, // Vole - 4x4 animated
-        // Alpine animals - 4x4 animated
-        polarBearWalkingAnimatedSheet,
-        hareWalkingAnimatedSheet,
-        snowyOwlWalkingAnimatedSheet,
-        // Hostile NPCs - 6x4 animated
-        shoreboundWalkingAnimatedSheet,
-        shardkinWalkingAnimatedSheet,
-        drownedWatchWalkingAnimatedSheet,
-        // Flying sprites - 4x4 animated
-        ternFlyingAnimatedSheet,
-        crowFlyingAnimatedSheet,
-        snowyOwlFlyingAnimatedSheet,
-    ];
-
-    // Legacy sprite sheets (3x3 static - no animated versions yet)
-    const legacySpriteSheets = [
-        // crabWalkingSheet, // Now using animated crab_release_walking.png
-        // voleWalkingSheet, // Now using animated vole_walking_release.png
-        cableViperWalkingSheet,
-    ];
-
-    // Preload all sprite sheets
-    [...animatedSpriteSheets, ...legacySpriteSheets].forEach(imageSrc => {
-        imageManager.preloadImage(imageSrc);
-    });
-
-    REGISTERED_DIRECTIONAL_SHEET_PRELOAD_URLS.forEach((url) => imageManager.preloadImage(url));
 }
 
 // Helper function to check if coordinates are within animal bounds

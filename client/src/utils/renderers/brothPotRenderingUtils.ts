@@ -1,10 +1,11 @@
 import { BrothPot } from '../../generated/types';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { drawDynamicGroundShadow } from './shadowUtils';
-import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
-// Import the field cauldron icon
 import fieldCauldronIcon from '../../assets/items/field_cauldron.png';
+
+const fieldCauldron = getPaintedScenerySource('field_cauldron') ?? fieldCauldronIcon;
 
 // --- Constants ---
 export const BROTH_POT_WIDTH = 80;
@@ -464,10 +465,11 @@ const brothPotConfig: GroundEntityConfig<BrothPot> = {
         if (entity.isDestroyed) {
             return null;
         }
-        return fieldCauldronIcon;
+        return fieldCauldron;
     },
+    imageSmoothing: true,
 
-    getTargetDimensions: (_img, _entity) => ({
+    getTargetDimensions: () => ({
         width: BROTH_POT_WIDTH,
         height: BROTH_POT_HEIGHT,
     }),

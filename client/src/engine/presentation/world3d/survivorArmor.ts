@@ -1,10 +1,9 @@
 import { Group } from 'three/webgpu';
 import { ModelKit } from './modelKit';
 import type { SurvivorClothing } from './survivorAppearance';
+import { ARMOR_SLOTS, type ArmorSlot, type WornArmor } from '../wornArmor';
 
-export const ARMOR_SLOTS = ['head', 'chest', 'legs', 'hands', 'feet', 'back'] as const;
-export type ArmorSlot = typeof ARMOR_SLOTS[number];
-export type WornArmor = Partial<Record<ArmorSlot, string>>;
+export { ARMOR_SLOTS, resolveWornArmor, type ArmorSlot, type WornArmor } from '../wornArmor';
 
 /** The current wearable definitions, also used by the animation preview. */
 export const ARMOR_CATALOG: Record<ArmorSlot, readonly string[]> = {
@@ -15,24 +14,6 @@ export const ARMOR_CATALOG: Record<ArmorSlot, readonly string[]> = {
   feet: ['Cloth Boots', 'Bone Boots', 'Wooden Boots', 'Leather Boots', 'Scale Boots', 'Fox Fur Boots', 'Wolf Fur Boots', 'Reed Flippers', 'Shark Fin Flippers', "Babushka's Boots of Speed"],
   back: ['Cloth Cape', 'Leather Cape', 'Kayux Amulet', 'Sabaakax Totem', "Qax'aadax Totem", 'Tugix Totem', 'Tunux Charm', 'Qilax Totem', 'Tanuux Totem', 'Ulax Charm', 'Angunax Totem', 'Alax Totem', 'Tayngax Totem', 'Qaangax Totem'],
 };
-
-type Equipment = Partial<Record<`${ArmorSlot}ItemInstanceId`, bigint | number | null>>;
-type Inventory = { itemDefId?: bigint | number };
-type Definition = { name?: string };
-
-/** Instance IDs, not definition IDs, are stored in the equipment row. */
-export function resolveWornArmor(equipment: Equipment | null | undefined,
-  inventory: Map<string, Inventory> | undefined, definitions: Map<string, Definition> | undefined): WornArmor {
-  const result: WornArmor = {};
-  for (const slot of ARMOR_SLOTS) {
-    const id = equipment?.[`${slot}ItemInstanceId`];
-    if (id == null) continue;
-    const item = inventory?.get(String(id));
-    const name = item?.itemDefId == null ? undefined : definitions?.get(String(item.itemDefId))?.name;
-    if (name) result[slot] = name;
-  }
-  return result;
-}
 
 type Palette = { main: number; trim: number; accent: number; style: 'cloth' | 'leather' | 'bone' | 'wood' | 'scale' | 'fur' | 'special' };
 function palette(name: string): Palette {

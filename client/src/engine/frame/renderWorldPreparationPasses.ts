@@ -29,6 +29,10 @@ import {
 import { gameConfig, isPlayerMoving } from '../../config/gameConfig';
 import { renderWaterOverlay } from '../../utils/renderers/waterOverlayUtils';
 import { setShelterClippingData, setGlobalShadowsEnabled } from '../../utils/renderers/shadowUtils';
+import { cutoutPlayerReady, drawCutoutPlayerFrame, resolveCutoutHeldItem, resolvePlayerHeldItem } from '../presentation/world2d/cutoutPlayer';
+import { resolveWornArmor } from '../presentation/wornArmor';
+import { getPlayerSwingProgress } from '../../utils/renderers/equippedItemRenderingUtils';
+import type { ActiveEquipment, InventoryItem, ItemDefinition, Player } from '../../generated/types';
 
 const TOTAL_SWIMMING_FRAMES = 24;
 
@@ -92,6 +96,10 @@ interface RenderWorldPreparationPassesOptions {
   activeConnections: Map<string, any> | null | undefined;
   worldMousePos: { x: number | null; y: number | null };
   activeConsumableEffects: Map<string, any>;
+  activeEquipments: ReadonlyMap<string, ActiveEquipment>;
+  inventoryItems: ReadonlyMap<string, InventoryItem>;
+  itemDefinitions: ReadonlyMap<string, ItemDefinition>;
+  itemImages: ReadonlyMap<string, HTMLImageElement>;
   alwaysShowPlayerNames: boolean;
   localPlayerIsCrouching: boolean;
   localWaterEntryGraceActive: boolean;
@@ -148,6 +156,10 @@ export function renderWorldPreparationPasses({
   activeConnections,
   worldMousePos,
   activeConsumableEffects,
+  activeEquipments,
+  inventoryItems,
+  itemDefinitions,
+  itemImages,
   alwaysShowPlayerNames,
   localPlayerIsCrouching,
   localWaterEntryGraceActive,
@@ -272,7 +284,7 @@ export function renderWorldPreparationPasses({
     // while the bottom used walk frames (legs animating faster than the torso).
     const effectiveHeroImage = heroWaterImage || heroImage;
 
-    if (effectiveHeroImage) {
+    if (effectiveHeroImage || cutoutPlayerReady()) {
       const isOnline = activeConnections ? activeConnections.has(playerId) : false;
       const isHovered = worldMousePos ? isPlayerHovered(worldMousePos.x, worldMousePos.y, playerForRendering) : false;
       const forceFullSpriteForLocalWaterEntry = isLocalPlayer && localWaterEntryGraceActive;
@@ -281,6 +293,11 @@ export function renderWorldPreparationPasses({
       const hsTileY = Math.floor(playerForRendering.positionY / gameConfig.tileSize);
       const hsTileType = connection ? getTileTypeFromChunkData(connection, hsTileX, hsTileY) : null;
       const isSwimmingInHotSpringWater = hsTileType === 'HotSpringWater';
+      const equipment = activeEquipments.get(playerId);
+      const { itemDef, itemImg } = resolvePlayerHeldItem(equipment, isLocalPlayer, inventoryItems, itemDefinitions, itemImages);
+      const item = equipment?.equippedItemInstanceId != null ? resolveCutoutHeldItem(itemDef, itemImg, {
+        equipment, definitions: itemDefinitions, icons: itemImages, nowMs, isLocal: isLocalPlayer,
+      }) : null;
 
       renderPlayer(
         ctx,
@@ -312,146 +329,63 @@ export function renderWorldPreparationPasses({
         true,
         undefined,
         isSwimmingInHotSpringWater,
+        { armor: resolveWornArmor(equipment, inventoryItems, itemDefinitions), item,
+          swing: item && equipment ? getPlayerSwingProgress(playerId, equipment, nowMs, localPlayerId) ?? 0 : 0 },
       );
     }
   });
 
-  swimmingPlayersForBottomHalf.forEach((player) => {
-    const playerId = player.identity.toHexString();
-    const isLocalPlayer = localPlayerId === playerId;
-    const playerForRendering = getPlayerForRendering(
-      player,
-      isLocalPlayer,
-      currentPredictedPosition,
-      currentLocalFacingDirection,
-      remotePlayerInterpolation,
-      localPlayerId,
-      swimmingPlayerScratchRef.current,
-    );
-
-    let shadowImage: HTMLImageElement | null = null;
-    const effectiveIsCrouching = isLocalPlayer && localPlayerIsCrouching !== undefined
-      ? localPlayerIsCrouching
-      : player.isCrouching;
-
-    if (player.isOnWater) {
-      shadowImage = heroWaterImage || heroImage;
-    } else if (effectiveIsCrouching) {
-      shadowImage = heroCrouchImage || heroImage;
-    } else {
-      shadowImage = heroImage;
-    }
-
-    if (shadowImage) {
-      const lastPos = lastPositionsRef.current?.get(playerId);
-      const moving = isPlayerMoving(lastPos, playerForRendering.positionX, playerForRendering.positionY);
-      const swimAnimFrame = moving ? currentWalkingAnimationFrame : currentIdleAnimationFrame;
-      const { sx, sy } = getSpriteCoordinates(
-        playerForRendering,
-        moving,
-        swimAnimFrame,
-        false,
-        TOTAL_SWIMMING_FRAMES,
-        false,
-        false,
-        true,
-        false,
-        0,
-      );
-      renderUnderwaterShadowIfOverWater(
-        ctx,
-        shadowImage,
-        playerForRendering.positionX,
-        playerForRendering.positionY,
-        sx,
-        sy,
-        waterTileLookup,
-        seaTransitionTileLookup,
-        isWorldPositionOverDeepSea(connection, playerForRendering.positionX, playerForRendering.positionY),
-      );
-    }
-  });
-
-  if (allShadowsEnabled && isSnorkeling && localPlayer && currentPredictedPosition) {
-    const shadowImage = heroWaterImage || heroImage;
-    if (shadowImage) {
-      const lastPos = lastPositionsRef.current?.get(localPlayerId ?? '');
-      const moving = isPlayerMoving(lastPos, currentPredictedPosition.x, currentPredictedPosition.y);
-      const localScratch = localPlayerScratchRef.current;
-      Object.assign(localScratch, localPlayer);
-      localScratch.positionX = currentPredictedPosition.x;
-      localScratch.positionY = currentPredictedPosition.y;
-      localScratch.direction = currentLocalFacingDirection ?? localPlayer.direction;
-      const { sx, sy } = getSpriteCoordinates(
-        localScratch,
-        moving,
-        0,
-        false,
-        TOTAL_SWIMMING_FRAMES,
-        false,
-        false,
-        true,
-        false,
-        0,
-      );
-      renderUnderwaterShadowIfOverWater(
-        ctx,
-        shadowImage,
-        currentPredictedPosition.x,
-        currentPredictedPosition.y,
-        sx,
-        sy,
-        waterTileLookup,
-        seaTransitionTileLookup,
-        isWorldPositionOverDeepSea(connection, currentPredictedPosition.x, currentPredictedPosition.y),
-      );
-    }
-  }
+  const drawSwimmerShadow = (player: Player, fallback: HTMLImageElement | null, moving: boolean, legacyFrame: number) => {
+    const equipment = activeEquipments.get(player.identity.toHexString());
+    const cutout = drawCutoutPlayerFrame({
+      direction: player.direction,
+      nowMs,
+      moving,
+      motion: 'swim',
+      loadout: { armor: resolveWornArmor(equipment, inventoryItems, itemDefinitions) },
+    });
+    const image = cutout ?? fallback;
+    if (!image) return;
+    const { sx, sy } = cutout ? { sx: 0, sy: 0 } : getSpriteCoordinates(
+      player, moving, legacyFrame, false, TOTAL_SWIMMING_FRAMES, false, false, true, false, 0);
+    const x = player.positionX;
+    const y = player.positionY;
+    renderUnderwaterShadowIfOverWater(
+      ctx, image, x, y, sx, sy, waterTileLookup, seaTransitionTileLookup,
+      isWorldPositionOverDeepSea(connection, x, y), cutout ?? undefined);
+  };
 
   if (allShadowsEnabled) {
-    players.forEach((player) => {
-      if (player.identity.toHexString() === localPlayerId) return;
-      if (!player.isSnorkeling) return;
-      if (player.isDead || player.isKnockedOut) return;
+    swimmingPlayersForBottomHalf.forEach(player => {
+      const id = player.identity.toHexString();
+      const isLocal = id === localPlayerId;
+      const presented = getPlayerForRendering(
+        player, isLocal, currentPredictedPosition, currentLocalFacingDirection, remotePlayerInterpolation,
+        localPlayerId, swimmingPlayerScratchRef.current);
+      const moving = isPlayerMoving(lastPositionsRef.current?.get(id), presented.positionX, presented.positionY);
+      const crouching = isLocal && localPlayerIsCrouching !== undefined ? localPlayerIsCrouching : player.isCrouching;
+      const fallback = (player.isOnWater ? heroWaterImage : crouching ? heroCrouchImage : heroImage) || heroImage;
+      drawSwimmerShadow(presented, fallback, moving, moving ? currentWalkingAnimationFrame : currentIdleAnimationFrame);
+    });
 
-      const shadowImage = heroWaterImage || heroImage;
-      if (!shadowImage) return;
+    if (isSnorkeling && localPlayer && currentPredictedPosition) {
+      const { x, y } = currentPredictedPosition;
+      const moving = isPlayerMoving(lastPositionsRef.current?.get(localPlayerId ?? ''), x, y);
+      const presented = Object.assign(localPlayerScratchRef.current, localPlayer, {
+        positionX: x,
+        positionY: y,
+        direction: currentLocalFacingDirection ?? localPlayer.direction,
+      });
+      drawSwimmerShadow(presented, heroWaterImage || heroImage, moving, 0);
+    }
 
-      const playerId = player.identity.toHexString();
-      const playerForRendering = getPlayerForRendering(
-        player,
-        false,
-        null,
-        undefined,
-        remotePlayerInterpolation,
-        localPlayerId,
-        swimmingPlayerScratchRef.current,
-      );
-      const lastPos = lastPositionsRef.current?.get(playerId);
-      const moving = isPlayerMoving(lastPos, playerForRendering.positionX, playerForRendering.positionY);
-      const { sx, sy } = getSpriteCoordinates(
-        playerForRendering,
-        moving,
-        currentIdleAnimationFrame,
-        false,
-        TOTAL_SWIMMING_FRAMES,
-        false,
-        false,
-        true,
-        false,
-        0,
-      );
-      renderUnderwaterShadowIfOverWater(
-        ctx,
-        shadowImage,
-        playerForRendering.positionX,
-        playerForRendering.positionY,
-        sx,
-        sy,
-        waterTileLookup,
-        seaTransitionTileLookup,
-        isWorldPositionOverDeepSea(connection, playerForRendering.positionX, playerForRendering.positionY),
-      );
+    players.forEach(player => {
+      const id = player.identity.toHexString();
+      if (id === localPlayerId || !player.isSnorkeling || player.isDead || player.isKnockedOut) return;
+      const presented = getPlayerForRendering(
+        player, false, null, undefined, remotePlayerInterpolation, localPlayerId, swimmingPlayerScratchRef.current);
+      const moving = isPlayerMoving(lastPositionsRef.current?.get(id), presented.positionX, presented.positionY);
+      drawSwimmerShadow(presented, heroWaterImage || heroImage, moving, currentIdleAnimationFrame);
     });
   }
 

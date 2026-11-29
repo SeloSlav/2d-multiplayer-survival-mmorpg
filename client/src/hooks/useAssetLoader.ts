@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { itemIcons } from '../utils/itemIconUtils';
 import { isWebGpuWorldEnabled } from '../engine/presentation/world3d/rendererRollout';
+import { getPaintedScenerySource } from '../engine/presentation/world2d/paintedScenery';
 
 // Import asset paths
 import heroSpriteSheet from '../assets/hero_walk.png';
@@ -175,7 +176,7 @@ export function useAssetLoader(worldSprites = !isWebGpuWorldEnabled()): AssetLoa
       checkLoadingComplete();
     };
     shelterImg.decoding = 'async';
-    shelterImg.src = shelterSpritePath;
+    shelterImg.src = getPaintedScenerySource('shelter') ?? shelterSpritePath;
 
 
     return () => {

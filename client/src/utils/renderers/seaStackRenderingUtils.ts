@@ -1,7 +1,12 @@
-import seaStackImage1 from '../../assets/doodads/sea_stack.png';
-import seaStackImage2 from '../../assets/doodads/sea_stack2.png';
-import seaStackImage3 from '../../assets/doodads/sea_stack3.png';
+import originalSeaStackImage1 from '../../assets/doodads/sea_stack.png';
+import originalSeaStackImage2 from '../../assets/doodads/sea_stack2.png';
+import originalSeaStackImage3 from '../../assets/doodads/sea_stack3.png';
 import { drawDynamicGroundShadow } from './shadowUtils';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const seaStackImage1 = getPaintedScenerySource('sea_stack') ?? originalSeaStackImage1;
+const seaStackImage2 = getPaintedScenerySource('sea_stack2') ?? originalSeaStackImage2;
+const seaStackImage3 = getPaintedScenerySource('sea_stack3') ?? originalSeaStackImage3;
 
 // Constants for sea stack rendering
 const SEA_STACK_CONFIG = {
@@ -244,13 +249,15 @@ type ServerSeaStack = {
 
 // Pre-loaded image cache to prevent lag spikes
 const preloadedImages: HTMLImageElement[] = [];
+let preloadStarted = false;
 let imagesLoaded = false;
 
 /**
  * Pre-loads all sea stack images asynchronously to prevent lag spikes
  */
-function preloadSeaStackImages(): void {
-  if (imagesLoaded) return;
+export function preloadSeaStackImages(): void {
+  if (preloadStarted) return;
+  preloadStarted = true;
   
   let loadedCount = 0;
   const totalImages = SEA_STACK_IMAGES.length;
@@ -325,6 +332,7 @@ function renderSeaStack(
   if (onlyDrawShadow) return;
   
   ctx.save();
+  ctx.imageSmoothingEnabled = true;
   
   // Apply transformations
   ctx.translate(stack.x, stack.y);

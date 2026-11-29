@@ -1,4 +1,5 @@
-import { Projectile as SpacetimeDBProjectile } from '../../generated/types';
+import type { ItemDefinition, Projectile as SpacetimeDBProjectile } from '../../generated/types';
+import type { YSortedEntityType } from '../../engine/runtime/entityFilteringRuntime';
 import {
   NPC_PROJECTILE_SPECTRAL_BOLT,
   NPC_PROJECTILE_SPECTRAL_SHARD,
@@ -10,14 +11,7 @@ import {
   PROJECTILE_SOURCE_TURRET,
 } from '../../config/projectileConstants';
 import { sampleProjectileState } from '../projectileSampling';
-// Full 64x64px rendering for all projectiles
-const DEFAULT_ARROW_SCALE = 0.7; // Full size arrows (Hunting Bow)
-const CROSSBOW_ARROW_SCALE = 0.7; // Full size crossbow bolts
-const BULLET_SCALE = 0.35; // Half size bullets from pistols (was 0.7)
-const DEFAULT_THROWN_SCALE = 0.7; // Full size thrown items
-const WEAPON_THROWN_SCALE = 1.0; // Full size thrown weapons (melee weapons like combat ladle)
-const ARROW_SPRITE_OFFSET_X = 0; // Pixels to offset drawing from calculated center, if sprite isn't centered
-const ARROW_SPRITE_OFFSET_Y = 0; // Pixels to offset drawing from calculated center, if sprite isn't centered
+import { paintGearInBox, type GearSprite } from '../../engine/presentation/world2d/cutoutHeldGear';
 
 // Client-side projectile lifetime limits for cleanup (in case server is slow)
 const MAX_PROJECTILE_LIFETIME_MS = 12000; // 12 seconds max
@@ -89,9 +83,10 @@ export function lineCircleFirstImpactPoint(
 interface RenderProjectileProps {
   ctx: CanvasRenderingContext2D;
   projectile: SpacetimeDBProjectile;
-  arrowImage: HTMLImageElement;
+  thrownImage?: HTMLImageElement | null;
+  thrownSprite?: GearSprite | null;
   currentTimeMs: number;
-  itemDefinitions?: Map<string, any>; // NEW: Add itemDefinitions to determine weapon type
+  itemDefinitions?: Map<string, ItemDefinition>;
   applyUnderwaterTint?: boolean; // Apply teal underwater tint when projectile is underwater
   /** Client-side collision prediction: clamp render position at first hit */
   collisionCircles?: ProjectileCollisionCircle[];
@@ -127,25 +122,47 @@ function getClientShotTimestampMs(projectile: SpacetimeDBProjectile): number | n
   return Number.isFinite(timestampMs) ? timestampMs : null;
 }
 
+function paintFlightMark(ctx: CanvasRenderingContext2D, isBullet: boolean, ammoName = '') {
+  const length = isBullet ? 15 : 23;
+  const width = isBullet ? 1.6 : 2.9;
+  const [body, highlight] = ammoName.includes('Venom') ? ['#638e70', '#c2e3a5']
+    : ammoName.startsWith('Fire') || isBullet ? ['#b16e3f', '#ffd593']
+    : ammoName.includes('Reed') ? ['#719998', '#d4e6c2']
+    : ['#7b644b', '#ffe3ad'];
+  ctx.fillStyle = '#33271eda';
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.67, width * 0.15);
+  ctx.quadraticCurveTo(-length * 0.2, -width * 1.2, length * 0.18, -width * 0.63);
+  ctx.lineTo(length * 0.42, -width);
+  ctx.lineTo(length * 0.61, 0);
+  ctx.lineTo(length * 0.36, width);
+  ctx.quadraticCurveTo(-length * 0.26, width * 0.99, -length * 0.67, width * 0.15);
+  ctx.fill();
+  ctx.fillStyle = body;
+  ctx.beginPath();
+  ctx.moveTo(-length * 0.51, width * 0.05);
+  ctx.quadraticCurveTo(-length * 0.1, -width * 0.72, length * 0.46, -width * 0.24);
+  ctx.quadraticCurveTo(length * 0.12, width * 0.66, -length * 0.51, width * 0.05);
+  ctx.fill();
+  ctx.fillStyle = highlight;
+  ctx.beginPath();
+  ctx.moveTo(length * 0.02, -width * 0.17);
+  ctx.lineTo(length * 0.42, -width * 0.61);
+  ctx.lineTo(length * 0.55, -width * 0.04);
+  ctx.quadraticCurveTo(length * 0.26, width * 0.57, length * 0.02, -width * 0.17);
+  ctx.fill();
+}
+
 export const renderProjectile = ({
   ctx,
   projectile,
-  arrowImage,
+  thrownImage,
+  thrownSprite,
   currentTimeMs,
-  itemDefinitions, // NEW: Add itemDefinitions parameter
+  itemDefinitions,
   applyUnderwaterTint = false, // Apply teal underwater tint when projectile is underwater
   collisionCircles,
 }: RenderProjectileProps) => {
-  // IMPORTANT: Check for NPC/turret projectiles FIRST - they use primitive rendering, not images
-  const isNpcOrTurretProjectile = projectile.sourceType === PROJECTILE_SOURCE_NPC || 
-                                   projectile.sourceType === PROJECTILE_SOURCE_TURRET ||
-                                   projectile.sourceType === PROJECTILE_SOURCE_MONUMENT_TURRET;
-  
-  // If sprite isn't ready yet, keep rendering with a primitive fallback so
-  // the projectile arc remains visible from spawn.
-  const hasValidSprite = !!arrowImage && arrowImage.complete && arrowImage.naturalHeight > 0;
-  const usePrimitiveSpriteFallback = !isNpcOrTurretProjectile && !hasValidSprite;
-
   const projectileId = getProjectileVisualDedupKey(projectile);
   if (projectileDrawnKeysThisPass.has(projectileId)) {
     return;
@@ -225,65 +242,12 @@ export const renderProjectile = ({
   }
 
   // Calculate rotation based on velocity vector
-  let angle: number;
+  let angle = Math.atan2(sampledState.instantaneousVelocityY, projectile.velocityX);
   if (isThrown) {
-    // Check if this is a spear/harpoon type weapon (should fly straight, not spin)
-    let isSpearType = false;
-    if (itemDefinitions) {
-      const thrownItemDef = itemDefinitions.get(projectile.itemDefId.toString());
-      if (thrownItemDef) {
-        const name = thrownItemDef.name;
-        isSpearType = name === "Wooden Spear" || name === "Stone Spear" || name === "Reed Harpoon";
-      }
-    }
-    
-    if (isSpearType) {
-      // Spears and harpoons fly straight, pointing in direction of travel
-      angle = Math.atan2(projectile.velocityY, projectile.velocityX) + (Math.PI / 4);
-    } else {
-      // Other thrown items (skulls, clubs, etc.) spin while flying
-      const baseAngle = Math.atan2(projectile.velocityY, projectile.velocityX) + (Math.PI / 4);
-      const spinSpeed = 8.0; // Rotations per second - adjust for desired spin rate
-      const spinAngle = spinSpeed * 2 * Math.PI * elapsedTimeSeconds;
-      angle = baseAngle + spinAngle;
-    }
-  } else {
-    angle = Math.atan2(sampledState.instantaneousVelocityY, projectile.velocityX) + (Math.PI / 4);
+    const thrownName = itemDefinitions?.get(String(projectile.itemDefId))?.name;
+    const staysAligned = thrownName === 'Wooden Spear' || thrownName === 'Stone Spear' || thrownName === 'Reed Harpoon';
+    if (!staysAligned) angle += 16 * Math.PI * elapsedTimeSeconds;
   }
-
-  // Determine scale dynamically based on item definition to match equipped item rendering
-  let scale: number;
-  if (isBullet) {
-    scale = BULLET_SCALE; // Bullets stay small
-  } else if (isThrown) {
-    // Thrown items: match equipped item scale (0.9 for weapons, 0.7 for non-weapons)
-    if (itemDefinitions) {
-      const thrownItemDef = itemDefinitions.get(projectile.itemDefId.toString());
-      if (thrownItemDef) {
-        const isMeleeWeapon = thrownItemDef.category?.tag === "Weapon";
-        scale = isMeleeWeapon ? WEAPON_THROWN_SCALE : DEFAULT_THROWN_SCALE;
-      } else {
-        scale = DEFAULT_THROWN_SCALE; // Default if definition not found
-      }
-    } else {
-      scale = DEFAULT_THROWN_SCALE; // Default if itemDefinitions not provided
-    }
-  } else {
-    // Arrows: match equipped arrow scale (0.3 for bow, 0.28 for crossbow)
-    if (itemDefinitions) {
-      const weaponDef = itemDefinitions.get(projectile.itemDefId.toString());
-      if (weaponDef?.name === "Crossbow") {
-        scale = CROSSBOW_ARROW_SCALE;
-      } else {
-        scale = DEFAULT_ARROW_SCALE; // Default to bow arrow scale
-      }
-    } else {
-      scale = DEFAULT_ARROW_SCALE; // Default if itemDefinitions not provided
-    }
-  }
-  
-  const drawWidth = hasValidSprite ? arrowImage.naturalWidth * scale : 0;
-  const drawHeight = hasValidSprite ? arrowImage.naturalHeight * scale : 0;
 
   ctx.save();
   
@@ -422,7 +386,6 @@ export const renderProjectile = ({
       // === VIPER VENOM SPITTLE ===
       // Green toxic glob with dripping trail
       const globRadius = 7;
-      const rotation = Math.atan2(projectile.velocityY, projectile.velocityX);
       
       // Draw dripping trail
       const trailLength = 7;
@@ -575,52 +538,22 @@ export const renderProjectile = ({
       ctx.filter = 'sepia(20%) hue-rotate(140deg) saturate(120%)';
     }
     
-    // Use sub-pixel positioning for smoother movement
-    ctx.translate(Math.round(currentX * 10) / 10 + ARROW_SPRITE_OFFSET_X, Math.round(currentY * 10) / 10 + ARROW_SPRITE_OFFSET_Y);
+    ctx.translate(Math.round(currentX * 10) / 10, Math.round(currentY * 10) / 10);
     ctx.rotate(angle);
-    ctx.scale(-1, 1); // Flip horizontally for correct arrow orientation
-    
-    if (usePrimitiveSpriteFallback) {
-      // Temporary fallback while icon image is still loading: arrow-like streak
-      // oriented by projectile angle so flight arc is always visible.
-      const fallbackLength = isBullet ? 14 : 20;
-      const fallbackHalfWidth = isBullet ? 1.6 : 2.2;
-      const tailOffset = -fallbackLength * 0.55;
-      const tipOffset = fallbackLength * 0.45;
-
-      // Soft glow for readability over varied terrain.
-      ctx.strokeStyle = isBullet ? 'rgba(255, 240, 170, 0.9)' : 'rgba(245, 230, 190, 0.95)';
-      ctx.lineWidth = fallbackHalfWidth * 2.2;
-      ctx.beginPath();
-      ctx.moveTo(tailOffset, 0);
-      ctx.lineTo(tipOffset, 0);
-      ctx.stroke();
-
-      // Core shaft.
-      ctx.strokeStyle = isBullet ? 'rgba(255, 215, 120, 1)' : 'rgba(140, 95, 55, 1)';
-      ctx.lineWidth = fallbackHalfWidth;
-      ctx.beginPath();
-      ctx.moveTo(tailOffset, 0);
-      ctx.lineTo(tipOffset, 0);
-      ctx.stroke();
-
-      // Point tip.
-      ctx.fillStyle = isBullet ? 'rgba(255, 230, 160, 1)' : 'rgba(200, 200, 200, 1)';
-      ctx.beginPath();
-      ctx.moveTo(tipOffset, 0);
-      ctx.lineTo(tipOffset - 4, -2.2);
-      ctx.lineTo(tipOffset - 4, 2.2);
-      ctx.closePath();
-      ctx.fill();
+    const thrownItem = isThrown ? itemDefinitions?.get(String(projectile.itemDefId)) : undefined;
+    const size = thrownItem?.category?.tag === 'Weapon' ? 64 : 44.8;
+    if (isThrown && thrownSprite) {
+      ctx.imageSmoothingEnabled = true;
+      paintGearInBox(ctx, thrownSprite, -size / 2, -size / 2, size, size);
+    } else if (isThrown && thrownImage?.complete && thrownImage.naturalWidth > 0) {
+      const scale = size / 64;
+      const width = thrownImage.naturalWidth * scale;
+      const height = thrownImage.naturalHeight * scale;
+      ctx.rotate(Math.PI / 4);
+      ctx.scale(-1, 1);
+      ctx.drawImage(thrownImage, -width / 2, -height / 2, width, height);
     } else {
-      // Draw the image centered on its new origin
-      ctx.drawImage(
-        arrowImage,
-        -drawWidth / 2, 
-        -drawHeight / 2,
-        drawWidth,
-        drawHeight
-      );
+      paintFlightMark(ctx, isBullet, itemDefinitions?.get(String(projectile.ammoDefId))?.name);
     }
   }
   
@@ -628,9 +561,7 @@ export const renderProjectile = ({
 };
 
 /** Build collision circles from Y-sorted entities for client-side projectile hit prediction */
-export function buildProjectileCollisionCircles(
-  entities: Array<{ type: string; entity: any }>
-): ProjectileCollisionCircle[] {
+export function buildProjectileCollisionCircles(entities: readonly YSortedEntityType[]): ProjectileCollisionCircle[] {
   const circles: ProjectileCollisionCircle[] = [];
   for (const { type, entity } of entities) {
     if (!entity) continue;

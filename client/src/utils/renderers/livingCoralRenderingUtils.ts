@@ -1,11 +1,17 @@
 import { LivingCoral } from '../../generated/types'; // Import generated type
-import coralImage from '../../assets/doodads/coral.png'; // Main coral variant
-import coral1Image from '../../assets/doodads/coral1.png'; // Second coral variant
-import coral2Image from '../../assets/doodads/coral2.png'; // Third coral variant
-import coral3Image from '../../assets/doodads/coral3.png'; // Fourth coral variant
+import originalCoralImage from '../../assets/doodads/coral.png';
+import originalCoral1Image from '../../assets/doodads/coral1.png';
+import originalCoral2Image from '../../assets/doodads/coral2.png';
+import originalCoral3Image from '../../assets/doodads/coral3.png';
 import { applyStandardDropShadow, drawDynamicGroundShadow } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const coralImage = getPaintedScenerySource('coral') ?? originalCoralImage;
+const coral1Image = getPaintedScenerySource('coral1') ?? originalCoral1Image;
+const coral2Image = getPaintedScenerySource('coral2') ?? originalCoral2Image;
+const coral3Image = getPaintedScenerySource('coral3') ?? originalCoral3Image;
 
 // --- Constants ---
 export const LIVING_CORAL_WIDTH = 192; // Coral reef cluster width (doubled for better underwater visibility)
@@ -683,6 +689,7 @@ const LIVING_CORAL_VARIANT_IMAGES = [
 
 // --- Define Configuration ---
 const livingCoralConfig: GroundEntityConfig<LivingCoral> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         // Select coral variant based on entity ID for consistent visual variety
         const variantIndex = Number(entity.id) % LIVING_CORAL_VARIANT_IMAGES.length;

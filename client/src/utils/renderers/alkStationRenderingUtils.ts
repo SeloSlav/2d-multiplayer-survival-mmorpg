@@ -8,6 +8,7 @@
 import { AlkStation as SpacetimeDBAlkStation } from '../../generated/types';
 import { drawDynamicGroundShadow } from './shadowUtils';
 import { renderBuildingRestrictionOverlay, BuildingRestrictionZoneConfig } from './buildingRestrictionOverlayUtils';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // ALK Station visual constants - Large industrial structures (square sprite for proper proportions)
 export const ALK_STATION_WIDTH = 480;  // Sprite width (square - matches height)
@@ -48,7 +49,9 @@ export function preloadAlkSubstationImage(): Promise<HTMLImageElement | null> {
     
     isSubstationLoading = true;
     return new Promise((resolve) => {
-        import('../../assets/doodads/alk_substation.png').then((module) => {
+        const painted = getPaintedScenerySource('alk_substation');
+        const source = painted ? Promise.resolve(painted) : import('../../assets/doodads/alk_substation.png').then(module => module.default);
+        source.then((url) => {
             const img = new Image();
             img.decoding = 'async';
             img.onload = () => {
@@ -62,7 +65,7 @@ export function preloadAlkSubstationImage(): Promise<HTMLImageElement | null> {
                 isSubstationLoading = false;
                 resolve(null);
             };
-            img.src = module.default;
+            img.src = url;
         }).catch(() => {
             console.error('[ALK Station] Failed to import substation image');
             isSubstationLoading = false;
@@ -253,6 +256,7 @@ export function renderAlkStation(
     });
     
     // Draw the station sprite
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(
         img,
         drawX,

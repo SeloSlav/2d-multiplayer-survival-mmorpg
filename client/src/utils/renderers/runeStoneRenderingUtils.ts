@@ -1,12 +1,17 @@
 import { RuneStone } from '../../generated/types';
-import monumentBlueImage from '../../assets/doodads/monument_blue.png';
-import monumentRedImage from '../../assets/doodads/monument_red.png';
-import monumentGreenImage from '../../assets/doodads/monument_green.png';
+import originalMonumentBlueImage from '../../assets/doodads/monument_blue.png';
+import originalMonumentRedImage from '../../assets/doodads/monument_red.png';
+import originalMonumentGreenImage from '../../assets/doodads/monument_green.png';
 import { drawDynamicGroundShadow } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { imageManager } from './imageManager';
 import { renderBuildingRestrictionOverlay, BuildingRestrictionZoneConfig } from './buildingRestrictionOverlayUtils';
 import { isNightTime, NIGHT_LIGHTS_ON, LIGHT_FADE_FULL_AT, TWILIGHT_MORNING_FADE_START, TWILIGHT_MORNING_END } from '../../config/dayNightConstants';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const monumentBlueImage = getPaintedScenerySource('monument_blue') ?? originalMonumentBlueImage;
+const monumentRedImage = getPaintedScenerySource('monument_red') ?? originalMonumentRedImage;
+const monumentGreenImage = getPaintedScenerySource('monument_green') ?? originalMonumentGreenImage;
 
 // Configuration constants
 const TARGET_RUNE_STONE_WIDTH_PX = 300; // Target width on screen (doubled from 150)
@@ -540,6 +545,7 @@ export function renderRuneStoneNightLight(
 
 // Define the configuration for rendering rune stones
 const runeStoneConfig: GroundEntityConfig<RuneStone> = {
+    imageSmoothing: true,
     getImageSource: getRuneStoneImageSource,
 
     getTargetDimensions: (img, _entity) => {

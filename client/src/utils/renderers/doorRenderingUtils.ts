@@ -216,6 +216,7 @@ export const renderDoor = ({
   if (isSideDoor) {
     renderSideDoorProfile(ctx, door.edge, door.doorType, door.posX, door.posY);
   } else if (doorImage) {
+    ctx.imageSmoothingEnabled = true;
     ctx.drawImage(doorImage, drawX, drawY, drawWidth, drawHeight);
   }
 

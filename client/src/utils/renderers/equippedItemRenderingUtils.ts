@@ -25,6 +25,7 @@
 
 import { Player as SpacetimeDBPlayer, ActiveEquipment as SpacetimeDBActiveEquipment, ItemDefinition as SpacetimeDBItemDefinition, ActiveConsumableEffect, EffectType } from '../../generated/types';
 import { gameConfig } from '../../config/gameConfig';
+import { getPaintedItemArt, paintGearInBox } from '../../engine/presentation/world2d/cutoutHeldGear';
 import {
   touchCampfireFireWebGLInit,
   isCampfireFireWebGLOverlayAvailable,
@@ -140,6 +141,34 @@ export function registerLocalPlayerRangedShot(itemName?: string | null): void {
     itemName,
     Date.now() + getLocalRangedAmmoHideDurationMs(itemName)
   );
+}
+
+/** Presentation clock shared by the icon fallback and the articulated wrist. */
+export function getRangedItemPose(
+  equipment: SpacetimeDBActiveEquipment, name: string, nowMs: number, isLocal: boolean,
+) {
+  const bow = name === 'Hunting Bow';
+  const crossbow = name === 'Crossbow';
+  const harpoon = name === 'Reed Harpoon Gun';
+  const shotAt = Number(equipment.swingStartTimeMs);
+  const shotAge = shotAt > 0 ? nowMs - shotAt : Infinity;
+  const nockDelay = bow ? HUNTING_BOW_RELOAD_MS : crossbow ? CROSSBOW_RELOAD_MS : 0;
+  // Use the same server-tuned animation windows as the equipped item definitions.
+  const reloadDuration =
+    crossbow ? CROSSBOW_RELOAD_MS : name === 'Makarov PM' ? 1250 : name === 'PP-91 KEDR' ? 1500 : 0;
+  const reloadAt = Number(equipment.reloadStartTimeMs ?? 0);
+  const reloadAge = reloadAt > 0 ? nowMs - reloadAt : Infinity;
+  const isReloading = reloadAge >= 0 && reloadAge < reloadDuration;
+  const actualReload = isReloading ? Math.sin(reloadAge * Math.PI / reloadDuration) : 0;
+  const bowNock = bow && shotAge >= 0 && shotAge < nockDelay ? Math.sin(shotAge * Math.PI / nockDelay) * 0.7 : 0;
+  const hiddenUntil = isLocal ? localPlayerLoadedAmmoHideUntilByWeapon.get(name) ?? 0 : 0;
+  const predictedAge = hiddenUntil > nowMs ? nowMs - (hiddenUntil - getLocalRangedAmmoHideDurationMs(name)) : Infinity;
+  const recoilAge = isLocal ? predictedAge : shotAge;
+  const recoil = recoilAge >= 0 && recoilAge < 110 ? 1 - recoilAge / 110 : 0;
+  const ammoVisible = (bow || crossbow || harpoon) && equipment.isReadyToFire &&
+    equipment.loadedAmmoDefId != null && !isReloading && (nockDelay === 0 || shotAge >= nockDelay) &&
+    !(isLocal && shouldHideLocalPlayerLoadedAmmo(name, nowMs));
+  return { ammoVisible, recoil, reload: Math.max(actualReload, bowNock) };
 }
 
 // --- Melee Swipe Arc (server-pixel-perfect hitbox indicator) ---
@@ -270,38 +299,9 @@ export function renderMeleeSwipeArcIfSwinging(
   const isTool = itemDef.category?.tag === 'Tool';
   if (!isMeleeWeapon && !isSpearItem && !isTool) return;
 
-  const swingStartTime = Number(equipment.swingStartTimeMs);
-  const playerId = player.identity.toHexString();
-  const isLocalPlayer = localPlayerId && playerId === localPlayerId;
-  let elapsedSwingTime = 0;
+  const swingProgress = getPlayerSwingProgress(player.identity.toHexString(), equipment, now_ms, localPlayerId);
+  if (swingProgress === null) return;
   let thrustDistance = 0;
-
-  if (isLocalPlayer) {
-    const clientSwingElapsed = getLocalPlayerSwingElapsed();
-    if (clientSwingElapsed < 0) {
-      clientSwingStartTimes.delete(playerId);
-      lastKnownServerSwingTimes.delete(playerId);
-      return;
-    }
-    elapsedSwingTime = clientSwingElapsed;
-  } else {
-    if (swingStartTime <= 0) return;
-    const clientStartTime = clientSwingStartTimes.get(playerId);
-    const lastKnownServerTime = lastKnownServerSwingTimes.get(playerId) || 0;
-    if (swingStartTime !== lastKnownServerTime) {
-      lastKnownServerSwingTimes.set(playerId, swingStartTime);
-      clientSwingStartTimes.set(playerId, now_ms);
-      elapsedSwingTime = 0;
-    } else if (clientStartTime) {
-      elapsedSwingTime = now_ms - clientStartTime;
-    } else {
-      return;
-    }
-  }
-
-  if (elapsedSwingTime >= SWING_DURATION_MS) return;
-
-  const swingProgress = elapsedSwingTime / SWING_DURATION_MS;
   const isSpearThrusting = isSpearItem;
   if (isSpearThrusting) {
     thrustDistance = Math.sin(swingProgress * Math.PI) * SPEAR_MELEE_ATTACK_RANGE;
@@ -310,6 +310,29 @@ export function renderMeleeSwipeArcIfSwinging(
   const originX = player.positionX;
   const originY = player.positionY - jumpOffset;
   drawMeleeSwipeArc(ctx, originX, originY, player.direction, itemDef, swingProgress, isSpearThrusting, thrustDistance);
+}
+
+/** Shares the swipe's clock with the cutout wrist so they start on the same frame. */
+export function getPlayerSwingProgress(
+  playerId: string, equipment: SpacetimeDBActiveEquipment, nowMs: number, localPlayerId?: string,
+): number | null {
+  let elapsed: number;
+  if (playerId === localPlayerId) {
+    elapsed = getLocalPlayerSwingElapsed();
+    if (elapsed < 0) {
+      clientSwingStartTimes.delete(playerId);
+      lastKnownServerSwingTimes.delete(playerId);
+    }
+  } else {
+    const start = Number(equipment.swingStartTimeMs);
+    if (start <= 0) return null;
+    if (start !== lastKnownServerSwingTimes.get(playerId)) {
+      lastKnownServerSwingTimes.set(playerId, start);
+      clientSwingStartTimes.set(playerId, nowMs);
+    }
+    elapsed = nowMs - (clientSwingStartTimes.get(playerId) ?? nowMs);
+  }
+  return elapsed >= 0 && elapsed < SWING_DURATION_MS ? elapsed / SWING_DURATION_MS : null;
 }
 
 // --- Helper Function for Rendering Equipped Item ---
@@ -696,46 +719,9 @@ export const renderEquippedItem = (
   const preAnimationPivotX = pivotX;
   const preAnimationPivotY = pivotY;
 
-  // --- Arrow/Dart Rendering for Loaded Bow/Crossbow/Harpoon Gun ---
-  // Only show ammo when weapon is TRULY ready to fire (after reload cooldown)
-  // The server sets isReadyToFire=true immediately on reload, but actual firing is blocked
-  // by a cooldown based on reload_time_secs. We mirror this check client-side for accurate UX.
-  // EXCEPTION: Reed Harpoon Gun works like a gun - dart shows immediately when loaded
-  let loadedArrowImage: HTMLImageElement | undefined = undefined;
-  const isRangedWeaponWithVisibleAmmo = itemDef.name === "Hunting Bow" || itemDef.name === "Crossbow" || itemDef.name === "Reed Harpoon Gun";
-  if (isRangedWeaponWithVisibleAmmo && equipment.isReadyToFire && equipment.loadedAmmoDefId && itemDefinitions) {
-    const isLocalAmmoOwner = !!localPlayerId && player.identity.toHexString() === localPlayerId;
-    if (isLocalAmmoOwner && shouldHideLocalPlayerLoadedAmmo(itemDef.name, now_ms)) {
-      loadedArrowImage = undefined;
-    } else {
-    // Reed Harpoon Gun: No reload delay visual - dart shows immediately like a gun
-    // Bows/Crossbows: Have reload animations so we wait for cooldown before showing ammo
-    const isHarpoonGun = itemDef.name === "Reed Harpoon Gun";
-    
-    let reloadComplete = true; // Default to true for harpoon gun
-    
-    if (!isHarpoonGun) {
-      // Check if reload cooldown has elapsed since last shot (swing_start_time_ms)
-      // Hunting Bow: 850ms reload, Crossbow: 2300ms reload
-      let reloadTimeMs = itemDef.name === "Crossbow" ? CROSSBOW_RELOAD_MS : HUNTING_BOW_RELOAD_MS;
-      
-      const lastShotTimeMs = Number(equipment.swingStartTimeMs);
-      const timeSinceLastShot = now_ms - lastShotTimeMs;
-      reloadComplete = lastShotTimeMs === 0 || timeSinceLastShot >= reloadTimeMs;
-    }
-    
-    if (reloadComplete) {
-      const ammoDef = itemDefinitions.get(String(equipment.loadedAmmoDefId));
-      if (ammoDef && ammoDef.iconAssetName) {
-          loadedArrowImage = itemImages.get(ammoDef.iconAssetName); // Use ammo's icon
-          if (!loadedArrowImage) {
-              // console.warn(`[RenderEquipped] Image for loaded ammo '${ammoDef.iconAssetName}' not found.`);
-          }
-      }
-    }
-    }
-  }
-  // --- END Arrow/Dart Rendering ---
+  const rangedPose = getRangedItemPose(equipment, itemDef.name, now_ms, Boolean(isLocalPlayer));
+  const ammoDef = rangedPose.ammoVisible ? itemDefinitions.get(String(equipment.loadedAmmoDefId)) : undefined;
+  const loadedArrowImage = ammoDef ? itemImages.get(ammoDef.iconAssetName) : undefined;
 
   // --- Swing/Thrust Animation --- 
   const swingStartTime = Number(equipment.swingStartTimeMs);
@@ -827,6 +813,22 @@ export const renderEquippedItem = (
   if (!imageToRender) {
     return;
   }
+  const litTorchUsesIcon = itemDef.name === 'Torch' && player.isTorchLit && !isCampfireFireWebGLOverlayAvailable();
+  const painted = litTorchUsesIcon ? null : getPaintedItemArt(itemDef);
+  function drawItemImage(x: number, y: number, width: number, height: number) {
+    if (!painted) {
+      ctx.drawImage(imageToRender!, x, y, width, height);
+      return;
+    }
+    const angled = itemDef.name === 'Torch' || itemDef.name === 'Flashlight';
+    ctx.save();
+    ctx.imageSmoothingEnabled = true;
+    ctx.translate(x + width / 2, y + height / 2);
+    if (angled) ctx.rotate(-Math.PI / 4);
+    const scale = angled ? 0.83 : 0.76;
+    paintGearInBox(ctx, painted, -width * scale / 2, -height * scale / 2, width * scale, height * scale);
+    ctx.restore();
+  }
   // --- End Image Resolution ---
 
   ctx.save(); // Overall item rendering context save (applies to pivot translation and general orientation)
@@ -908,7 +910,7 @@ export const renderEquippedItem = (
       // Bandage rotation is applied here. Pivot is already at item center due to prior ctx.translate(pivotX, pivotY)
       // and items are drawn relative to -itemWidth/2, -itemHeight/2.
       ctx.rotate(bandagingRotation); // Apply the wobble
-      ctx.drawImage(imageToRender, -itemWidth / 2, -itemHeight / 2, itemWidth, itemHeight); // Draw centered & rotated bandage
+      drawItemImage(-itemWidth / 2, -itemHeight / 2, itemWidth, itemHeight);
       ctx.restore(); // Restore from bandage specific animation
       bandageDrawnWithAnimation = true;
     }
@@ -951,7 +953,7 @@ export const renderEquippedItem = (
       // Selo Olive Oil rotation is applied here. Pivot is already at item center due to prior ctx.translate(pivotX, pivotY)
       // and items are drawn relative to -itemWidth/2, -itemHeight/2.
       ctx.rotate(seloOliveOilRotation); // Apply the wobble
-      ctx.drawImage(imageToRender, -itemWidth / 2, -itemHeight / 2, itemWidth, itemHeight); // Draw centered & rotated Selo Olive Oil
+      drawItemImage(-itemWidth / 2, -itemHeight / 2, itemWidth, itemHeight);
       ctx.restore(); // Restore from Selo Olive Oil specific animation
       seloOliveOilDrawnWithAnimation = true;
     }
@@ -990,7 +992,7 @@ export const renderEquippedItem = (
       // Water drinking rotation is applied here. Pivot is already at item center due to prior ctx.translate(pivotX, pivotY)
       // and items are drawn relative to -itemWidth/2, -itemHeight/2.
       ctx.rotate(waterDrinkingRotation); // Apply the wobble
-      ctx.drawImage(imageToRender, -itemWidth / 2, -itemHeight / 2, itemWidth, itemHeight); // Draw centered & rotated water container
+      drawItemImage(-itemWidth / 2, -itemHeight / 2, itemWidth, itemHeight);
       ctx.restore(); // Restore from water drinking specific animation
       waterDrinkingDrawnWithAnimation = true;
     }
@@ -1018,7 +1020,7 @@ export const renderEquippedItem = (
       }
     }
 
-    ctx.drawImage(imageToRender, -displayItemWidth / 2, -displayItemHeight / 2, displayItemWidth, displayItemHeight); // Draw centered
+    drawItemImage(-displayItemWidth / 2, -displayItemHeight / 2, displayItemWidth, displayItemHeight);
 
     // --- NEW: Draw Loaded Arrow on Bow ---
     if (loadedArrowImage && itemDef.name === "Hunting Bow") {

@@ -137,6 +137,9 @@ export interface GroundEntityConfig<T extends BaseEntity> {
      * Defaults to 'grey'.
      */
     fallbackColor?: string;
+
+    /** Use filtered sampling for painted sprites even on a pixel-art canvas. */
+    imageSmoothing?: boolean;
 }
 
 export interface RenderConfiguredGroundEntityParams<T extends BaseEntity> {
@@ -207,6 +210,7 @@ export function renderConfiguredGroundEntity<T extends BaseEntity>({
 
         if (img && !entity.isDestroyed) { // Don't draw main image if destroyed
             ctx.save(); // Save context before transformations for this specific entity
+            if (config.imageSmoothing) ctx.imageSmoothingEnabled = true;
 
             // Calculate pivot point for rotation and scaling (center of the drawing area)
             const pivotX = finalDrawX + targetImgWidth / 2;

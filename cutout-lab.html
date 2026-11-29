@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <link rel="icon" type="image/png" href="/favicon.png">
+  <title>Cutout art study · Broth &amp; Bullets</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      font: 15px/1.5 system-ui, sans-serif;
+      color: #ead9b4;
+      background: #1b1c17;
+      --border: #4a4635;
+      --muted: #b7a686;
+    }
+    body { margin: 0; background: radial-gradient(ellipse at top, #302c21, transparent 65%); }
+    main { max-width: min(1090px, 99vh); margin: auto; padding: 26px clamp(14px, 3vw, 36px) 22px; }
+    header { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 18px; margin-bottom: 14px; }
+    h1 { margin: 0; font: 400 clamp(30px, 5vw, 46px)/1.1 Georgia, serif; letter-spacing: -.035em; }
+    header > p { margin: 0; color: var(--muted); }
+    .stage {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      border-radius: 7px 7px 0 0;
+      background: #252c25;
+      box-shadow: 0 12px 42px #0f100c66;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      aspect-ratio: 3 / 2;
+      max-height: 66vh;
+      object-fit: contain;
+      touch-action: manipulation;
+      cursor: crosshair;
+    }
+    .status { position: absolute; inset: 0; margin: auto; width: fit-content; height: fit-content; padding: 12px; background: #23251dbb; }
+    form {
+      display: flex;
+      align-items: end;
+      flex-wrap: wrap;
+      gap: 10px 18px;
+      padding: 11px 13px;
+      border: solid var(--border);
+      border-width: 0 1px 1px;
+      border-radius: 0 0 7px 7px;
+      background: #24241c;
+    }
+    fieldset { display: flex; gap: 4px; border: 0; margin: 0; padding: 0; }
+    legend { color: var(--muted); font-size: .8rem; padding: 0 0 3px; }
+    button, select {
+      padding: 5px 10px;
+      font: inherit;
+      color: inherit;
+      background: #373328;
+      border: 1px solid #514a39;
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    button:hover, select:hover { border-color: #b89462; }
+    button[aria-pressed="true"] { color: #fff0cf; background: #614533; border-color: #a57752; }
+    button:disabled { opacity: .55; cursor: default; }
+    button:focus-visible, select:focus-visible, canvas:focus-visible { outline: 2px solid #e4b977; outline-offset: -2px; }
+    .controls-help { margin: 8px 0 0; color: var(--muted); font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <h1>Cutout art study</h1>
+      <p>Broth &amp; Bullets</p>
+    </header>
+    <div class="stage">
+      <canvas id="clearing" width="960" height="640" tabindex="0" aria-label="Playable shoreline clearing" aria-describedby="controls-help"></canvas>
+      <p id="status" class="status" role="status">Loading the clearing…</p>
+    </div>
+    <form aria-label="Scene controls">
+      <fieldset>
+        <legend>Armor</legend>
+        <button type="button" id="vest" aria-pressed="true">Quilted vest</button>
+        <select id="armor-set" aria-label="Armor set">
+          <option value="">Everyday clothes</option>
+          <option value="Cloth">Cloth</option>
+          <option value="Bone">Bone</option>
+          <option value="Wooden">Hardwood</option>
+          <option value="Leather">Leather</option>
+          <option value="Scale">Scale</option>
+          <option value="Fox Fur">Fox fur</option>
+          <option value="Wolf Fur">Wolf fur</option>
+          <option value="diver">Diving gear</option>
+          <option value="traveler">Traveler</option>
+        </select>
+      </fieldset>
+      <fieldset>
+        <legend>Held item</legend>
+        <button type="button" id="hatchet" aria-pressed="true">Hatchet</button>
+        <button type="button" id="lantern" aria-pressed="false">Lantern</button>
+      </fieldset>
+      <button type="button" id="use">Swing hatchet</button>
+      <button type="button" id="fire" aria-pressed="true">Campfire</button>
+      <button type="button" id="inspect" aria-pressed="false">Enlarge puppets</button>
+    </form>
+    <p id="controls-help" class="controls-help">Click or tap the clearing to walk, or use WASD or the arrow keys. Space uses the held item.</p>
+  </main>
+  <script type="module" src="/client/src/engine/presentation/world2d/inspection/cutoutLab.ts"></script>
+</body>
+</html>

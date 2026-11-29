@@ -20,22 +20,31 @@
 
 import { Barrel } from '../../generated/types'; // Import generated type
 import { combatCoverProfile } from '../../config/combatCover';
-import barrelImage from '../../assets/doodads/barrel.png'; // Variant 0
-import barrel2Image from '../../assets/doodads/barrel2.png'; // Variant 1 
-import barrel3Image from '../../assets/doodads/barrel3.png'; // Variant 2
+import originalBarrelImage from '../../assets/doodads/barrel.png';
+import originalBarrel2Image from '../../assets/doodads/barrel2.png';
+import originalBarrel3Image from '../../assets/doodads/barrel3.png';
 // Sea barrel variants (flotsam/cargo crates) - variants 3, 4, 5
 // TODO: Add actual sea barrel images when available
 // For now, using road barrel images as placeholders
-import seaBarrelImage from '../../assets/doodads/barrel4.png'; // Variant 3 (placeholder)
-import seaBarrel2Image from '../../assets/doodads/barrel5.png'; // Variant 4 (placeholder)
-import seaBarrel3Image from '../../assets/doodads/barrel6.png'; // Variant 5 (placeholder)
-import buoyImage from '../../assets/doodads/buoy.png'; // Variant 6 (indestructible buoy)
+import originalSeaBarrelImage from '../../assets/doodads/barrel4.png';
+import originalSeaBarrel2Image from '../../assets/doodads/barrel5.png';
+import originalSeaBarrel3Image from '../../assets/doodads/barrel6.png';
+import originalBuoyImage from '../../assets/doodads/buoy.png';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer'; // Import generic renderer
 import { imageManager } from './imageManager'; // Import image manager
 import { renderCyberpunkAssetPlaceholder } from './cyberpunkAssetPlaceholder';
 import { isNightTime } from '../../config/dayNightConstants';
 import { worldPosToTileKey } from './placementRenderingUtils';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const barrelImage = getPaintedScenerySource('barrel') ?? originalBarrelImage;
+const barrel2Image = getPaintedScenerySource('barrel2') ?? originalBarrel2Image;
+const barrel3Image = getPaintedScenerySource('barrel3') ?? originalBarrel3Image;
+const seaBarrelImage = getPaintedScenerySource('barrel4') ?? originalSeaBarrelImage;
+const seaBarrel2Image = getPaintedScenerySource('barrel5') ?? originalSeaBarrel2Image;
+const seaBarrel3Image = getPaintedScenerySource('barrel6') ?? originalSeaBarrel3Image;
+const buoyImage = getPaintedScenerySource('buoy') ?? originalBuoyImage;
 
 // --- Constants --- (Keep exportable if used elsewhere)
 export const BARREL_WIDTH = 86; // Standard barrel size (increased from 72)
@@ -81,6 +90,7 @@ export function triggerBarrelShakeOptimistic(barrelId: string): void {
 
 // --- Define Configuration --- 
 const barrelConfig: GroundEntityConfig<Barrel> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         // Don't render if respawning (respawnAt > 0 means barrel is destroyed)
         if (entity.respawnAt && entity.respawnAt.microsSinceUnixEpoch !== 0n) {
@@ -414,6 +424,7 @@ export function renderBarrelDestructionEffects(ctx: CanvasRenderingContext2D, no
             ctx.translate(chunk.x, chunk.y);
             ctx.rotate(chunk.rotation);
             ctx.globalAlpha = alpha;
+            ctx.imageSmoothingEnabled = true;
             ctx.drawImage(
                 effect.image,
                 chunk.srcX, chunk.srcY, chunk.srcW, chunk.srcH,
@@ -736,6 +747,7 @@ function renderSeaBarrelWithWaterEffects(
     
     // --- Draw above-water portion (normal) ---
     ctx.save();
+    ctx.imageSmoothingEnabled = true;
     ctx.beginPath();
     ctx.moveTo(clipWaveLeft, drawY - 5);
     ctx.lineTo(clipWaveRight, drawY - 5);

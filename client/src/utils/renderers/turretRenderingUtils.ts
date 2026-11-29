@@ -1,9 +1,12 @@
 import { Turret } from '../../generated/types';
-import turretTallowImage from '../../assets/doodads/turret_tallow.png';
-import alkTurretImage from '../../assets/doodads/alk_turret.png';
+import originalTurretTallowImage from '../../assets/doodads/turret_tallow.png';
+import originalAlkTurretImage from '../../assets/doodads/alk_turret.png';
 import { GroundEntityConfig, renderConfiguredGroundEntity } from './genericGroundRenderer';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
-import { imageManager } from './imageManager';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
+
+const turretTallowImage = getPaintedScenerySource('turret_tallow') ?? originalTurretTallowImage;
+const alkTurretImage = getPaintedScenerySource('alk_turret') ?? originalAlkTurretImage;
 
 // === TURRET TYPE CONSTANTS ===
 // Must match server-side constants in turret.rs
@@ -39,6 +42,7 @@ const lastKnownServerTurretShakeTimes = new Map<string, number>();
 
 // --- Define Configuration ---
 const turretConfig: GroundEntityConfig<Turret> = {
+    imageSmoothing: true,
     getImageSource: (entity) => {
         if (entity.isDestroyed) {
             return null;

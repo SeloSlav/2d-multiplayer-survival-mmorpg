@@ -1,5 +1,6 @@
 import { Shelter as SpacetimeDBShelter, Player as SpacetimeDBPlayer } from '../../generated/types';
 import { drawDynamicGroundShadow, calculateShakeOffsets } from './shadowUtils';
+import { getPaintedScenerySource } from '../../engine/presentation/world2d/paintedScenery';
 
 // Import terrain-specific shelter images
 import shelterDefaultImage from '../../assets/doodads/shelter.png';
@@ -16,10 +17,10 @@ const SHELTER_TERRAIN_ALPINE = 3;   // Alpine terrain
 // --- Shelter Variant Image Management ---
 // Pre-load all shelter variant images for efficient lookup
 const shelterVariantImageSources: string[] = [
-  shelterDefaultImage,  // Index 0: Default
-  shelterBeachImage,    // Index 1: Beach
-  shelterTundraImage,   // Index 2: Tundra
-  shelterAlpineImage,   // Index 3: Alpine
+  getPaintedScenerySource('shelter') ?? shelterDefaultImage,
+  getPaintedScenerySource('shelter_beach') ?? shelterBeachImage,
+  getPaintedScenerySource('shelter_tundra') ?? shelterTundraImage,
+  getPaintedScenerySource('shelter_alpine') ?? shelterAlpineImage,
 ];
 
 // Cache for loaded HTMLImageElement objects
@@ -130,6 +131,7 @@ export const renderShelter = ({
   }
 
   ctx.save(); // Save context for potential alpha/stroke changes
+  ctx.imageSmoothingEnabled = true;
 
   if (isOwnerInside) {
     ctx.globalAlpha = 0.3; // 30% opacity for see-through
