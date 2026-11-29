@@ -46,6 +46,18 @@ const seaBarrel2Image = getPaintedScenerySource('barrel5') ?? originalSeaBarrel2
 const seaBarrel3Image = getPaintedScenerySource('barrel6') ?? originalSeaBarrel3Image;
 const buoyImage = getPaintedScenerySource('buoy') ?? originalBuoyImage;
 
+type CoverPainting = { source?: string; crop?: readonly [number, number, number, number] };
+const coverPaintings: Partial<Record<number, CoverPainting>> = {
+    7: { source: getPaintedScenerySource('FallenTimberCover') },
+    8: { source: getPaintedScenerySource('white_birch_driftwood'), crop: [5, 16, 117, 93] },
+    9: { source: getPaintedScenerySource('stone'), crop: [15, 64, 195, 159] },
+    10: { source: getPaintedScenerySource('frost_cracked_stones'), crop: [2, 15, 125, 106] },
+    11: { source: getPaintedScenerySource('exposed_stones'), crop: [2, 18, 125, 95] },
+};
+for (const painting of Object.values(coverPaintings)) {
+    if (painting?.source) imageManager.preloadImage(painting.source);
+}
+
 // --- Constants --- (Keep exportable if used elsewhere)
 export const BARREL_WIDTH = 86; // Standard barrel size (increased from 72)
 export const BARREL_HEIGHT = 86;
@@ -849,11 +861,32 @@ export function renderBarrel(
     const variantIndex = Number(barrel.variant ?? 0);
     const cover = combatCoverProfile(variantIndex);
     if (cover) {
-        // Explicit legacy rendering also uses the authoritative ground footprint.
         if (barrel.health <= 0) return;
         const w=cover.width,h=cover.height,d=cover.depth;
-        ctx.save();ctx.translate(barrel.posX,barrel.posY);
-        ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(0,0,w/2,d/2,0,0,Math.PI*2);ctx.fill();
+        ctx.save();
+        ctx.translate(barrel.posX,barrel.posY);
+        ctx.save();
+        ctx.scale(1, d / w);
+        const shadow = ctx.createRadialGradient(0, 0, 0, 0, 0, w / 2);
+        shadow.addColorStop(0, 'rgba(0,0,0,.28)');
+        shadow.addColorStop(0.65, 'rgba(0,0,0,.16)');
+        shadow.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = shadow;
+        ctx.fillRect(-w / 2, -w / 2, w, w);
+        ctx.restore();
+        const painting = coverPaintings[variantIndex];
+        const image = painting?.source && imageManager.getImage(painting.source);
+        if (image) {
+            const [sx, sy, sw, sh] = painting?.crop ?? [0, 0, image.naturalWidth, image.naturalHeight];
+            const visibleDepth = d * 0.18;
+            // Align the near edge within the collision footprint, in front of its center.
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(image, sx, sy, sw, sh, -w / 2, -h, w, h + visibleDepth);
+            ctx.restore();
+            return;
+        }
+
+        // Draw the cover silhouette while the painting loads.
         ctx.fillStyle=`#${cover.color.toString(16).padStart(6,'0')}`;
         if(cover.material==='wood') {
             ctx.fillRect(-w/2,-h,w,h);ctx.strokeStyle='#40392d';ctx.lineWidth=3;

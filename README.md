@@ -1,7 +1,5 @@
 > **Warning: Make sure to read the [license](#-license) before use.** Broth & Bullets is based on the protected **Babushka** book universe ([babushkabook.com](https://www.babushkabook.com)). Babushka universe IP is not licensed for reuse.
 
-![Broth & Bullets gameplay — a new survivor exploring the rainy shoreline](./preview.png)
-
 # Broth & Bullets — Open-Source Multiplayer Survival MMORPG
 
 There is no live game in production at the moment. You can play solo by downloading this project from GitHub and following the setup instructions below.
@@ -16,6 +14,12 @@ The source code is open for you to study, run locally, fork, and use as the foun
 
 ## Graphics and renderer selection
 
+| Painted 2D | WebGPU 3D |
+| --- | --- |
+| <img src="./docs/screenshots/clearing-2d.jpg" alt="Babushka beside a campfire between spruce and birch trees in painted 2D" width="420"> | <img src="./docs/screenshots/clearing-3d.jpg" alt="Babushka in the same forest clearing and campfire setup in WebGPU 3D" width="420"> |
+
+*The same staged forest clearing, survivor, and campfire in both renderers.*
+
 ![Babushka and three survivors with painted field tools at a coastal camp, with a fox-pelt rug, a bubbling cauldron, and a tern above the water](./preview-2d.jpg)
 
 *A staged coastal camp captured in the 2D renderer. The survivors carry the painted stone pickaxe, repair hammer, kayak paddle, and scythe.*
@@ -23,10 +27,6 @@ The source code is open for you to study, run locally, fork, and use as the foun
 ![Babushka with a painted hunting bow on a woodland trail, with her inventory open beside her](./preview-2d-inventory.jpg)
 
 *Babushka on a woodland trail with the painted hunting bow equipped and her inventory open. Captured in the 2D renderer with staged gameplay data.*
-
-![The 3D WebGPU renderer showing a survivor, campfire and wooden structure in a forest clearing](./preview-3d.jpg)
-
-*The 3D renderer in the project's engine inspection scene.*
 
 The 3D WebGPU renderer is the default. To switch to the 2D renderer, add a `worldRenderer` parameter to the game URL before opening the game.
 
@@ -87,27 +87,27 @@ Press `C` to crouch. Crouching in a living tall stand further reduces how far ho
 
 Arrows and thrown weapons use height-aware trajectories. Your position and stance affect the launch height, and projectiles can arc over low obstacles. Shots at wildlife account for the animal's footprint and height.
 
-![A stone hatchet in flight after a survivor throws it in a WebGPU scene](./docs/screenshots/throwing-hatchet.jpg)
+![Babushka throws a painted stone spear across a woodland clearing](./docs/screenshots/throwing-spear.jpg)
 
-*The stone hatchet in flight, captured in the WebGPU animation preview.*
+*A staged throw captured in the painted 2D renderer.*
 
 ### Natural combat cover
 
-Fallen timber, driftwood, and rock piles provide destructible cover. Their height lets low shots hit the obstacle while higher shots can clear it. Ground wildlife routes around barricades, and a crouched survivor can use one to avoid initial apparition detection. [Cover rules and biome variants](./docs/combat-cover.md)
+Fallen timber, driftwood, and rock piles provide destructible cover, with painted sprites in the 2D renderer. Their height lets low shots hit the obstacle while higher shots can clear it. Ground wildlife routes around barricades, and a crouched survivor can use one to avoid initial apparition detection. [Cover rules and biome variants](./docs/combat-cover.md)
 
 ![Babushka crouches behind fallen timber as a Shorebound crosses the forest trail](./docs/screenshots/natural-combat-cover.jpg)
 
-*Fallen timber between Babushka and a Shorebound in a staged WebGPU scene.*
+*Fallen timber between Babushka and a Shorebound in a staged 2D scene.*
 
 ### Fishing and shelter
 
-Fish from the shore with a reed rod, cook your catch at camp, and use shelters and village interiors to get out of the rain. Indoors, characters cool more slowly and wildlife drops indoor targets. The WebGPU renderer uses cutaways to reveal occupied rooms. [Indoor shelter rules](./docs/indoor-cover.md)
+Fish from the shore with a reed rod, cook your catch at camp, and use shelters and village interiors to get out of the rain. Indoors, characters cool more slowly and wildlife drops indoor targets. Entering an enclosed room reveals its floor and furnishings. [Indoor shelter rules](./docs/indoor-cover.md)
 
-| Casting from shore | Inside a wooden base |
+| Fishing from shore | Inside a wooden base |
 | --- | --- |
-| <img src="./docs/screenshots/fishing-cast.jpg" alt="A survivor casting a reed fishing rod from the shoreline" width="420"> | <img src="./docs/screenshots/shelter-cutaway.jpg" alt="A survivor inside a wooden base with an interior cutaway" width="420"> |
+| <img src="./docs/screenshots/fishing-cast.jpg" alt="Babushka fishing from a riverbank with a reed rod" width="420"> | <img src="./docs/screenshots/shelter-cutaway.jpg" alt="Babushka inside a painted wooden base with the furnishings visible" width="420"> |
 
-*Staged actions and construction in the WebGPU previews.*
+*Two staged scenes captured in the painted 2D renderer.*
 
 ## ⚡ Quick Local Setup
 
@@ -710,7 +710,7 @@ vibe-coding-starter-pack-2d-survival/
 ├── LICENSE               # Apache 2.0 License
 ├── NOTICE                # IP and attribution notices
 ├── package.json          # Root package.json with client scripts
-├── preview.png           # Gameplay preview image
+├── docs/                 # Gameplay notes and README screenshots
 ├── README.md             # This file
 ├── tsconfig.*.json       # TypeScript configurations
 └── vite.config.ts        # Vite build configuration

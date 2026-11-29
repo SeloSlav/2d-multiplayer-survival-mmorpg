@@ -36,7 +36,8 @@ apparition sight; an existing chase retains its target memory.
 
 The five models compile their colors into vertex attributes for static batching.
 Wood splinters and rock chips share a bounded 144-piece pool and expire after
-2.4 seconds. The explicit legacy renderer has a matching fallback silhouette.
+2.4 seconds. The 2D renderer draws painted cutouts aligned to the same ground
+footprints.
 
 ## Verification
 
