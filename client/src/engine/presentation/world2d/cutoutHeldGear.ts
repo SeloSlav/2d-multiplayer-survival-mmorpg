@@ -7,8 +7,12 @@ import cookedCropsUrl from './art/prepared-crops.webp';
 import cookedFishUrl from './art/prepared-fish.webp';
 import cookedMeatUrl from './art/prepared-meat.webp';
 import cookedPantryUrl from './art/prepared-pantry.webp';
+import meleeUrl from './art/held-melee.webp';
+import rangedUrl from './art/held-ranged.webp';
+import ammoUrl from './art/held-ammo.webp';
 import heldRegions from './art/held-gear-regions.json';
 import fieldTools from './art/field-tool-regions.json';
+import armoryRegions from './art/held-armory-regions.json';
 import forageRegions from './art/painted-pickup-regions.json';
 import preparedFoods from './art/prepared-food-regions.json';
 import reusedRegions from './art/reused-pickup-regions.json';
@@ -20,8 +24,9 @@ import type { ItemDefinition } from '../../../generated/types';
 const urls = {
   supplies: suppliesUrl, trophies: trophiesUrl, materials: materialsUrl, forage: forageUrl,
   tools: toolsUrl, crops: cookedCropsUrl, fish: cookedFishUrl, meat: cookedMeatUrl, pantry: cookedPantryUrl,
+  melee: meleeUrl, ranged: rangedUrl, ammo: ammoUrl,
 };
-const regions = { ...heldRegions, ...fieldTools };
+const regions = { ...heldRegions, ...fieldTools, ...armoryRegions };
 const pickupRegions = { ...forageRegions, ...preparedFoods };
 type Atlas = keyof typeof urls;
 type Rect = readonly [x: number, y: number, width: number, height: number];
@@ -42,7 +47,7 @@ export interface MountedGear {
   twoHanded?: boolean;
   recoil?: number;
   reload?: number;
-  ammo?: { sprite: GearSprite; length: number; x: number; y: number };
+  ammo?: { sprite: GearSprite; length: number; x: number; y: number; artAngle?: number };
 }
 
 type GearDrawingContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;
@@ -113,6 +118,8 @@ export function paintGearInBox(
 }
 
 export function resolvePaintedGrip(name: string, sprite: GearSprite): MountedGear {
+  const armoryGrip = armoryGrips[name];
+  if (armoryGrip) return { sprite, ...armoryGrip };
   switch (name) {
     case 'Stone Pickaxe': return { sprite, grip: [0.5, 0.78], size: 42, mode: 'upright' };
     case 'Repair Hammer': return { sprite, grip: [0.52, 0.78], size: 38, mode: 'upright' };
@@ -132,6 +139,43 @@ export function resolvePaintedGrip(name: string, sprite: GearSprite): MountedGea
 }
 
 type GearGrip = Omit<MountedGear, 'sprite'>;
+
+function uprightGrip(x: number, y: number, size: number): GearGrip {
+  return { grip: [x, y], size, mode: 'upright' };
+}
+
+function spearGrip(x: number): GearGrip {
+  return { grip: [x, 0.61], size: 53, mode: 'thrust', artAngle: Math.PI / 2, twoHanded: true };
+}
+
+// Mounts are measured on the cropped art. The legacy sprites use separate
+// anchors because they are diagonal and include transparent padding.
+const armoryGrips: Record<string, GearGrip | undefined> = {
+  'Naval Cutlass': uprightGrip(0.39, 0.82, 45),
+  'AK74 Bayonet': uprightGrip(0.5, 0.81, 32),
+  'Engineers Maul': uprightGrip(0.49, 0.76, 45),
+  'Military Crowbar': uprightGrip(0.29, 0.8, 42),
+  'Stone Mace': uprightGrip(0.5, 0.8, 35),
+  'War Hammer': uprightGrip(0.46, 0.8, 43),
+  'Bone Shiv': uprightGrip(0.54, 0.81, 29),
+  'Metal Dagger': uprightGrip(0.51, 0.81, 30),
+  'Battle Axe': uprightGrip(0.5, 0.8, 46),
+  'Reed Harpoon': spearGrip(0.54),
+  'Wooden Spear': spearGrip(0.48),
+  'Stone Spear': spearGrip(0.51),
+  'Bush Knife': uprightGrip(0.52, 0.81, 37),
+  'Bone Club': uprightGrip(0.5, 0.81, 37),
+  'Bone Knife': uprightGrip(0.7, 0.81, 31),
+  'Metal Pickaxe': uprightGrip(0.5, 0.8, 43),
+  'Hunting Bow': { grip: [0.65, 0.54], size: 48, mode: 'aim', twoHanded: true },
+  'Crossbow': { grip: [0.28, 0.78], size: 52, mode: 'aim', twoHanded: true },
+  'Reed Harpoon Gun': { grip: [0.12, 0.79], size: 54, mode: 'aim', twoHanded: true },
+  'Makarov PM': { grip: [0.18, 0.8], size: 33, mode: 'aim' },
+  'PP-91 KEDR': { grip: [0.14, 0.76], size: 48, mode: 'aim', twoHanded: true },
+  'Grenade': { grip: [0.5, 0.62], size: 20, mode: 'carry' },
+  'Flare': uprightGrip(0.5, 0.8, 27),
+  'Combat Ladle': uprightGrip(0.55, 0.8, 34),
+};
 
 function diagonalGrip(x: number, y: number, size: number): GearGrip {
   return { grip: [x, y], size, mode: 'upright', artAngle: Math.PI / 4 };

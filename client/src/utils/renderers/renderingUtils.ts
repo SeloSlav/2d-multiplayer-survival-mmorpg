@@ -1523,7 +1523,7 @@ export const renderYSortedEntities = ({
               ? itemDefinitions.get(String(projectile.itemDefId))
               : undefined;
           const thrownSprite = thrownItem ? getPaintedItemArt(thrownItem) : null;
-          const thrownImage = thrownItem && !thrownSprite ? imageManager.getImage(getItemIcon(thrownItem.iconAssetName)) : null;
+          const thrownImage = thrownItem && !thrownSprite ? imageManager.getImage(getItemIcon(thrownItem.iconAssetName, 'dropped')) : null;
           renderProjectile({
               ctx,
               projectile,

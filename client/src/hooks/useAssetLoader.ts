@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { itemIcons } from '../utils/itemIconUtils';
+import { worldItemIcons } from '../utils/itemIconUtils';
 import { isWebGpuWorldEnabled } from '../engine/presentation/world3d/rendererRollout';
 import { getPaintedScenerySource } from '../engine/presentation/world2d/paintedScenery';
 
@@ -62,7 +62,7 @@ export function useAssetLoader(worldSprites = !isWebGpuWorldEnabled()): AssetLoa
     let loadedCount = 0;
     const totalStaticAssets = worldSprites ? 16 : 2;
 
-    const itemIconEntries = Object.entries(itemIcons).filter(([, iconPath]) => iconPath);
+    const itemIconEntries = Object.entries(worldItemIcons).filter(([, iconPath]) => iconPath);
 
     console.log(`[useAssetLoader] Loading ${totalStaticAssets} critical canvas assets; ${itemIconEntries.length} item icons will warm lazily`);
 

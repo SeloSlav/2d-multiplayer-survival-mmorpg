@@ -196,11 +196,11 @@ function paintMountedGear(
   paintGearSprite(ctx, gear.sprite, -gear.grip[0] * width, -gear.grip[1] * height, width, height);
   ctx.restore();
   if (gear.ammo) {
-    const { sprite, x, y, length } = gear.ammo;
+    const { sprite, x, y, length, artAngle = Math.PI * 0.75 } = gear.ammo;
     const [, , aw, ah] = sprite.source;
     const height = length * ah / aw;
     ctx.translate(x, y);
-    ctx.rotate(Math.PI * 0.75);
+    ctx.rotate(artAngle);
     paintGearSprite(ctx, sprite, -length / 2, -height / 2, length, height);
   }
   ctx.restore();

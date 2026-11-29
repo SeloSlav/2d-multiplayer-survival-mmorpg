@@ -71,28 +71,30 @@ export function resolveCutoutHeldItem(
   if (item.name === 'Lantern') return 'lantern';
   if (separateItemPoses.has(item.name)) return null;
   const painted = getPaintedItemArt(item);
-  if (painted) return resolvePaintedGrip(item.name, painted);
-
-  const sprite = asGearSprite(icon);
-  if (!sprite || !icon) return null;
-  const mounted = resolveWristGrip(item.name, sprite);
+  const sprite = painted ?? asGearSprite(icon);
+  if (!sprite) return null;
+  const mounted = painted ? resolvePaintedGrip(item.name, sprite) : resolveWristGrip(item.name, sprite);
   if (mounted?.mode === 'aim') {
     const pose = getRangedItemPose(context.equipment, item.name, context.nowMs, context.isLocal);
     const ammoDef = pose.ammoVisible ? context.definitions.get(String(context.equipment.loadedAmmoDefId)) : undefined;
-    const ammo = asGearSprite(ammoDef ? context.icons.get(ammoDef.iconAssetName) : undefined);
+    const paintedAmmo = ammoDef ? getPaintedItemArt(ammoDef) : null;
+    const ammo = paintedAmmo ?? asGearSprite(ammoDef ? context.icons.get(ammoDef.iconAssetName) : undefined);
+    const bow = item.name === 'Hunting Bow';
+    const harpoon = item.name === 'Reed Harpoon Gun';
     return {
       ...mounted,
       recoil: pose.recoil,
       reload: pose.reload,
       ammo: ammo ? {
-        sprite: ammo, length: item.name === 'Reed Harpoon Gun' ? 30 : 36,
-        x: item.name === 'Hunting Bow' ? 0 : 8, y: item.name === 'Hunting Bow' ? -1 : -5,
+        sprite: ammo, length: harpoon ? 30 : 36, x: bow ? 0 : 8,
+        y: painted ? (bow ? -1 : harpoon ? -13 : -9) : bow ? -1 : -5,
+        artAngle: paintedAmmo ? Math.PI / 4 : undefined,
       } : undefined,
     };
   }
   if (mounted) return mounted;
   const category = item.category?.tag;
-  if (category !== 'Weapon' && category !== 'Tool') return null;
+  if (!icon || (category !== 'Weapon' && category !== 'Tool')) return null;
   return { image: icon, reach: category === 'Weapon' ? 39 : 32 };
 }
 

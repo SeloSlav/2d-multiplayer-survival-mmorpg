@@ -1,5 +1,8 @@
 // client/src/utils/itemIconUtils.ts
 
+import { paintedInventoryIcons } from '../engine/presentation/world2d/paintedInventoryIcons';
+import { isWebGpuWorldEnabled } from '../engine/presentation/world3d/rendererRollout';
+
 // Import default/error icon
 import errorIcon from '../assets/items/error.png';
 
@@ -1277,28 +1280,13 @@ export function isSpoiledItem(itemName: string | undefined | null): boolean {
  */
 export type ItemIconContext = 'crafting' | 'dropped';
 
-/**
- * Converts a burnt icon asset name to its cooked equivalent.
- * burnt_xxx.png -> cooked_xxx.png
- * Returns original if not a burnt icon or no cooked equivalent exists.
- */
-function getBurntToCoookedIcon(assetName: string): string | null {
-    if (!assetName.startsWith('burnt_')) return null;
-    
-    // Convert burnt_xxx.png to cooked_xxx.png
-    const cookedName = assetName.replace('burnt_', 'cooked_');
-    
-    // Check if the cooked version exists in our icon map
-    if (iconMap[cookedName]) {
-        return cookedName;
-    }
-    
-    return null;
-}
+// Inventory and crafting use the art for the active renderer. Canvas sprite
+// consumers retain the original padded icon coordinates for their fallback poses.
+export const worldItemIcons = iconMap;
+export const itemIcons = typeof window !== 'undefined' && !isWebGpuWorldEnabled()
+    ? { ...iconMap, ...paintedInventoryIcons }
+    : iconMap;
 
-// Export a function that provides the fallback logic
-// When context is 'crafting', torch and campfire use their "lit" versions for menus.
-// When context is 'dropped' or omitted, they use "off" versions for ground drops.
 export function getItemIcon(assetName: string | undefined | null, context?: ItemIconContext): string {
     if (!assetName) {
         console.log('[ItemIconUtils] assetName is missing, returning errorIcon');
@@ -1307,8 +1295,7 @@ export function getItemIcon(assetName: string | undefined | null, context?: Item
     
     // Context-specific overrides: crafting menus show lit versions, dropped items show off versions
     if (context === 'crafting') {
-        if (assetName === 'torch.png') return torchFlameIcon;   // torch_on (lit) for crafting
-        if (assetName === 'campfire.png') return campFireIcon;  // campfire (lit) for crafting - already correct
+        if (assetName === 'torch.png') return itemIcons['torch_on.png'] ?? torchFlameIcon;
     }
     if (context === 'dropped') {
         if (assetName === 'torch.png') return torchIcon;        // torch (off) for dropped
@@ -1349,15 +1336,13 @@ export function getItemIcon(assetName: string | undefined | null, context?: Item
     }
     
     // Check if this is a burnt item - use cooked icon instead if available
-    // This saves creating separate burnt icons for every food type
+    const icons = context === 'dropped' ? worldItemIcons : itemIcons;
     if (assetName.startsWith('burnt_')) {
-        const cookedIconName = getBurntToCoookedIcon(assetName);
-        if (cookedIconName && iconMap[cookedIconName]) {
-            return iconMap[cookedIconName]!;
-        }
+        const cookedIcon = icons[assetName.replace('burnt_', 'cooked_')];
+        if (cookedIcon) return cookedIcon;
     }
     
-    const iconPath = iconMap[assetName];
+    const iconPath = icons[assetName];
     if (iconPath) {
         return iconPath; // Return exact match if found
     }
@@ -1365,7 +1350,7 @@ export function getItemIcon(assetName: string | undefined | null, context?: Item
     // Fallback patterns for groups of similar items
     if (assetName.includes('spores.png')) {
         console.log(`[ItemIconUtils] Using mushroom spore icon for spores: ${assetName}`);
-        return mushroomSporeIcon; // All spores use the same icon
+        return icons['mushroom_spore.png'] ?? mushroomSporeIcon;
     }
     
     // No match found - use error icon
@@ -1404,11 +1389,3 @@ export function getCombatLadleRemainingHotSecs(item: { itemData?: string | null 
     return 0;
   }
 }
-
-// Keep the itemIcons map export if it's used elsewhere, but prefer getItemIcon
-export const itemIcons = iconMap; // Deprecate direct use of this?
-
-// Deprecate this function? getItemIcon replaces it.
-// export function getItemIconPath(assetName: string): string | undefined {
-//   return itemIcons[assetName];
-// } 

@@ -242,12 +242,11 @@ export const renderProjectile = ({
   }
 
   // Calculate rotation based on velocity vector
+  const thrownItem = isThrown ? itemDefinitions?.get(String(projectile.itemDefId)) : undefined;
+  const thrownName = thrownItem?.name;
+  const staysAligned = thrownName === 'Wooden Spear' || thrownName === 'Stone Spear' || thrownName === 'Reed Harpoon';
   let angle = Math.atan2(sampledState.instantaneousVelocityY, projectile.velocityX);
-  if (isThrown) {
-    const thrownName = itemDefinitions?.get(String(projectile.itemDefId))?.name;
-    const staysAligned = thrownName === 'Wooden Spear' || thrownName === 'Stone Spear' || thrownName === 'Reed Harpoon';
-    if (!staysAligned) angle += 16 * Math.PI * elapsedTimeSeconds;
-  }
+  if (isThrown && !staysAligned) angle += 16 * Math.PI * elapsedTimeSeconds;
 
   ctx.save();
   
@@ -540,10 +539,10 @@ export const renderProjectile = ({
     
     ctx.translate(Math.round(currentX * 10) / 10, Math.round(currentY * 10) / 10);
     ctx.rotate(angle);
-    const thrownItem = isThrown ? itemDefinitions?.get(String(projectile.itemDefId)) : undefined;
     const size = thrownItem?.category?.tag === 'Weapon' ? 64 : 44.8;
     if (isThrown && thrownSprite) {
       ctx.imageSmoothingEnabled = true;
+      if (staysAligned) ctx.rotate(Math.PI / 2);
       paintGearInBox(ctx, thrownSprite, -size / 2, -size / 2, size, size);
     } else if (isThrown && thrownImage?.complete && thrownImage.naturalWidth > 0) {
       const scale = size / 64;
