@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback } from 'react';
+import React, { createContext, useContext, useState, useEffect, ReactNode, useCallback, useRef } from 'react';
 // Import OpenAuth client helpers
 import { createClient /*, OAuthClient */ } from '@openauthjs/openauth/client'; 
 import { parseJwt } from '../utils/auth/jwt'; // Corrected import path
@@ -16,12 +16,18 @@ const LOCAL_STORAGE_KEYS = {
     ID_TOKEN: 'oidc_id_token',
     ACCESS_TOKEN: 'oidc_access_token',
     REFRESH_TOKEN: 'oidc_refresh_token',
-    PKCE_VERIFIER: 'pkce_verifier',
 };
+const LOGIN_ATTEMPT_KEY = 'auth_login_attempt';
+const SIGN_IN_ERRORS = new Map([
+    ['access_denied', 'Sign-in was cancelled.'],
+    ['steam_verification_failed', 'Steam could not verify this sign-in. Please try again.'],
+    ['temporarily_unavailable', 'Steam sign-in is temporarily unavailable. Please try again.'],
+]);
 
 interface UserProfile {
     userId: string; // Extracted from id_token subject
     email?: string; // Email from id_token if available
+    provider?: 'steam';
     // Add other relevant fields if available in the token (e.g., username)
 }
 
@@ -85,16 +91,6 @@ async function generatePkceChallenge(verifier: string): Promise<{ code_verifier:
     };
 }
 
-function generateRandomString(length: number): string {
-    const characters = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~';
-    let result = '';
-    const charactersLength = characters.length;
-    for (let i = 0; i < length; i++) {
-        result += characters.charAt(Math.floor(Math.random() * charactersLength));
-    }
-    return result;
-}
-
 export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   const [userProfile, setUserProfile] = useState<UserProfile | null>(null);
   const [spacetimeToken, setSpacetimeToken] = useState<string | null>(() => {
@@ -104,6 +100,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   });
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [authError, setAuthError] = useState<string | null>(null);
+  const callbackStarted = useRef(false);
 
   // Initialize OpenAuth client
   const [oidcClient] = useState(() => createClient({
@@ -120,13 +117,11 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         // console.log("[AuthContext] Initiating login redirect manually for password flow...");
         
         // 1. Generate PKCE Verifier and Challenge
-        const verifier = generateRandomString(128); // Generate a random verifier
+        const verifier = arrayBufferToBase64Url(crypto.getRandomValues(new Uint8Array(48)).buffer);
         const pkce = await generatePkceChallenge(verifier);
-        localStorage.setItem(LOCAL_STORAGE_KEYS.PKCE_VERIFIER, pkce.code_verifier);
 
-        // 2. Generate State
-        const state = generateRandomString(32); // Generate random state
-        // Optional: Store state locally if needed for validation on callback
+        const state = arrayBufferToBase64Url(crypto.getRandomValues(new Uint8Array(24)).buffer);
+        sessionStorage.setItem(LOGIN_ATTEMPT_KEY, JSON.stringify({ state, verifier }));
 
         // 3. Construct Authorization URL
         const authUrl = new URL('/authorize', authServerUrl);
@@ -149,6 +144,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   }, []); // Removed oidcClient dependency as we're not using its authorize method directly
 
   const handleRedirectCallback = useCallback(async () => {
+    if (callbackStarted.current) return;
+    callbackStarted.current = true;
     setIsLoading(true);
     setAuthError(null);
     // console.log("[AuthContext LOG] START: Handling redirect callback...");
@@ -156,8 +153,18 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
     const queryParams = new URLSearchParams(window.location.search);
     const code = queryParams.get("code");
     const state = queryParams.get("state");
+    const pending = sessionStorage.getItem(LOGIN_ATTEMPT_KEY);
+    sessionStorage.removeItem(LOGIN_ATTEMPT_KEY);
+    let attempt: { state?: string; verifier?: string } | null = null;
+    try { attempt = pending ? JSON.parse(pending) : null; } catch { /* Start a new sign-in. */ }
 
     window.history.replaceState({}, document.title, window.location.pathname);
+
+    if ((code || queryParams.has('error')) && (!state || attempt?.state !== state || !attempt.verifier)) {
+        setAuthError('This sign-in attempt expired. Please sign in again.');
+        setIsLoading(false);
+        return;
+    }
 
     if (!code) {
         console.warn("[AuthContext] No authorization code found in callback URL.");
@@ -165,7 +172,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         const error = queryParams.get("error");
         const errorDesc = queryParams.get("error_description");
         if (error) {
-             setAuthError(`Authentication failed: ${error} ${errorDesc ? `(${errorDesc})` : ''}`);
+             setAuthError(SIGN_IN_ERRORS.get(error) ?? `Authentication failed${errorDesc ? ` (${errorDesc})` : ''}.`);
         } else {
             // Might be initial load without callback, check existing token
             const existingToken = localStorage.getItem(LOCAL_STORAGE_KEYS.ID_TOKEN);
@@ -184,7 +191,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         return;
     }
 
-    const verifier = localStorage.getItem(LOCAL_STORAGE_KEYS.PKCE_VERIFIER);
+    const verifier = attempt?.verifier;
     // Now we strictly need the verifier again
     if (!verifier) {
         console.error("[AuthContext] PKCE verifier missing from storage.");
@@ -193,8 +200,6 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
         // console.log("[AuthContext LOG] END: PKCE verifier missing.");
         return;
     }
-    localStorage.removeItem(LOCAL_STORAGE_KEYS.PKCE_VERIFIER); // Clean up verifier
-
     try {
         // console.log("[AuthContext LOG] Exchanging code for tokens...");
         
@@ -215,13 +220,10 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             body: tokenRequestBody.toString(),
         });
 
-        const tokens = await tokenResponse.json();
-
         if (!tokenResponse.ok) {
-            console.error("[AuthContext] Token exchange failed:", tokens);
-            const errorDescription = tokens.error_description || tokens.error || `HTTP status ${tokenResponse.status}`;
-            throw new Error(`Token exchange failed: ${errorDescription}`);
+            throw new Error('Sign-in could not be completed. Please sign in again.');
         }
+        const tokens = await tokenResponse.json();
         
         // Extract tokens directly from the JSON response
         const id_token = tokens.id_token as string | undefined;
@@ -289,7 +291,7 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
       localStorage.removeItem(LOCAL_STORAGE_KEYS.ID_TOKEN);
       localStorage.removeItem(LOCAL_STORAGE_KEYS.ACCESS_TOKEN);
       localStorage.removeItem(LOCAL_STORAGE_KEYS.REFRESH_TOKEN);
-      localStorage.removeItem(LOCAL_STORAGE_KEYS.PKCE_VERIFIER); // Just in case
+      sessionStorage.removeItem(LOGIN_ATTEMPT_KEY);
       setSpacetimeToken(null); 
       setUserProfile(null);
       // console.log("[AuthContext LOG] Cleared tokens from storage AND state.");
@@ -317,7 +319,8 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
             
             return { 
                 userId: userId,
-                email: email 
+                email: email,
+                provider: decoded.provider === 'steam' ? 'steam' : undefined,
             };
        } catch (error) {
             console.error("Error parsing token:", error);
@@ -439,4 +442,4 @@ export const AuthProvider: React.FC<AuthProviderProps> = ({ children }) => {
   );
 };
 
-export const useAuth = () => useContext(AuthContext); 
+export const useAuth = () => useContext(AuthContext);

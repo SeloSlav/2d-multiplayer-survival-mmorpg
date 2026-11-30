@@ -1,4 +1,5 @@
 import regions from './art/wardrobe-regions.json';
+import { factionGear, factionItemArt } from '../factionAppearance';
 
 type WardrobeView = 'front' | 'side' | 'back' | 'single' | 'sleeve';
 type Crop = readonly [x: number, y: number, width: number, height: number];
@@ -39,6 +40,14 @@ export function paintWardrobePart(
   ctx: CanvasRenderingContext2D, name: string | undefined, view: WardrobeView,
   x: number, y: number, width: number, height: number,
 ) {
+  const factionPiece = factionGear(name);
+  if (factionPiece?.slot) {
+    const art = factionItemArt(factionPiece, view);
+    if (art) {
+      ctx.drawImage(art, x, y, width, height);
+      return true;
+    }
+  }
   const part = getWardrobeSprite(name, view);
   if (!part) return false;
   ctx.drawImage(part.image, ...part.source, ...(part.placement ?? [x, y, width, height] as const));

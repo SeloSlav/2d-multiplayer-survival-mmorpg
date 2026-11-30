@@ -238,6 +238,9 @@ fn find_target(ctx: &ReducerContext, turret: &Turret, current_time: Timestamp, h
             if player.identity == turret.placed_by || player.is_dead || !player.is_online {
                 continue;
             }
+            if crate::faction_abilities::hidden_from_devices(ctx, player.identity) {
+                continue;
+            }
             
             // Only target players with active PvP
             if !crate::combat::is_pvp_active_for_player(&player, current_time) {
@@ -266,7 +269,7 @@ fn find_target(ctx: &ReducerContext, turret: &Turret, current_time: Timestamp, h
 /// Finds the nearest valid target for a monument turret.
 /// Monument turrets target ONLY the 3 apparitions (Shorebound, Shardkin, Drowned Watch) and PvP-enabled players.
 /// They do NOT target regular wild animals (wolves, crabs, voles, etc.).
-fn find_monument_target(turret: &Turret, current_time: Timestamp, hostile_animals: &[crate::wild_animal_npc::WildAnimal], players: &[Player]) -> Option<TargetInfo> {
+fn find_monument_target(ctx: &ReducerContext, turret: &Turret, current_time: Timestamp, hostile_animals: &[crate::wild_animal_npc::WildAnimal], players: &[Player]) -> Option<TargetInfo> {
     let range_sq = MONUMENT_TURRET_RANGE_SQUARED;
     
     let mut closest_target: Option<(TargetInfo, f32)> = None;
@@ -293,6 +296,9 @@ fn find_monument_target(turret: &Turret, current_time: Timestamp, hostile_animal
     for player in players {
         // Skip dead/offline players
         if player.is_dead || !player.is_online {
+            continue;
+        }
+        if crate::faction_abilities::hidden_from_devices(ctx, player.identity) {
             continue;
         }
         
@@ -698,7 +704,7 @@ pub fn process_turret_logic_scheduled(ctx: &ReducerContext, _schedule: TurretPro
         // Monument turrets have infinite ammo and different targeting
         if turret.is_monument {
             // Find target using monument-specific targeting (all animals + PvP players)
-            let target = find_monument_target(&turret, current_time, &hostile_animals, &players);
+            let target = find_monument_target(ctx, &turret, current_time, &hostile_animals, &players);
             
             match target {
                 Some(TargetInfo::Animal(animal_id)) => {
@@ -790,7 +796,8 @@ pub fn process_turret_logic_scheduled(ctx: &ReducerContext, _schedule: TurretPro
         // === Normal (player-placed) turret processing ===
         
         // Skip if no ammo loaded
-        if turret.ammo_instance_id.is_none() {
+        if turret.ammo_instance_id.is_none()
+            || crate::faction_deployables::turret_jammed(ctx, turret.placed_by, (turret.pos_x, turret.pos_y)) {
             turret.current_target_id = None;
             turret.current_target_player = None;
             save_turret_if_changed(ctx, &previous, turret);

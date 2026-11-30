@@ -222,38 +222,24 @@ pub fn place_sleeping_bag(ctx: &ReducerContext, item_instance_id: u64, world_x: 
 /// Allows a dead player to respawn at a sleeping bag they placed.
 #[spacetimedb::reducer]
 pub fn respawn_at_sleeping_bag(ctx: &ReducerContext, bag_id: u32) -> Result<(), String> {
+    let sleeping_bag = ctx.db.sleeping_bag().id().find(bag_id)
+        .ok_or_else(|| format!("Sleeping Bag {} not found", bag_id))?;
+    if sleeping_bag.placed_by != ctx.sender() {
+        return Err("Cannot respawn at a sleeping bag you didn't place.".to_string());
+    }
+    respawn_at_position(ctx, sleeping_bag.pos_x, sleeping_bag.pos_y)
+}
+
+pub(crate) fn respawn_at_position(ctx: &ReducerContext, x: f32, y: f32) -> Result<(), String> {
     let sender_id = ctx.sender();
     let players = ctx.db.player();
-    let sleeping_bags = ctx.db.sleeping_bag();
-    let item_defs = ctx.db.item_definition();
     let inventory = ctx.db.inventory_item();
-
-    log::info!(
-        "[RespawnAtSleepingBag] Player {:?} attempting respawn at bag {}",
-        sender_id, bag_id
-    );
-
-    // 1. Find Player and check if dead
     let mut player = players.identity().find(sender_id)
         .ok_or_else(|| "Player not found".to_string())?;
 
     if !player.is_dead {
         return Err("Player is not dead.".to_string());
     }
-
-    // 2. Find Sleeping Bag
-    let sleeping_bag = sleeping_bags.id().find(bag_id)
-        .ok_or_else(|| format!("Sleeping Bag {} not found", bag_id))?;
-
-    // 3. Verify Ownership
-    if sleeping_bag.placed_by != sender_id {
-        return Err("Cannot respawn at a sleeping bag you didn't place.".to_string());
-    }
-
-    log::info!(
-        "Respawning player {} ({:?}) at sleeping bag {}. Clearing inventory and crafting queue...", 
-        player.username, sender_id, bag_id
-    );
 
     // --- Safeguard - Clear Player Inventory AGAIN ---
     let mut items_to_delete = Vec::new();
@@ -296,9 +282,9 @@ pub fn respawn_at_sleeping_bag(ctx: &ReducerContext, bag_id: u32) -> Result<(), 
 
     // 4. Respawn Player at Bag Location (Reset stats)
     player.is_dead = false;
-    player.health = crate::player_stats::PLAYER_MAX_HEALTH; // Use fully qualified path
-    player.position_x = sleeping_bag.pos_x;
-    player.position_y = sleeping_bag.pos_y;
+    player.health = crate::faction_abilities::max_health(ctx, sender_id);
+    player.position_x = x;
+    player.position_y = y;
     player.death_timestamp = None; // Clear death timestamp
     // Reset other stats like in respawn_randomly
     player.hunger = PLAYER_STARTING_HUNGER;
@@ -337,8 +323,7 @@ pub fn respawn_at_sleeping_bag(ctx: &ReducerContext, bag_id: u32) -> Result<(), 
     }
 
     log::info!(
-        "[RespawnAtSleepingBag] Player {:?} respawned successfully at bag {} ({:.1}, {:.1})",
-        sender_id, bag_id, sleeping_bag.pos_x, sleeping_bag.pos_y
+        "Player {:?} respawned at ({:.1}, {:.1})", sender_id, x, y
     );
 
     Ok(())

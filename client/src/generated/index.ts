@@ -36,6 +36,8 @@ import {
 // Import all reducer arg schemas
 import AcceptAlkContractReducer from "./accept_alk_contract_reducer";
 import AcceptMatronageInvitationReducer from "./accept_matronage_invitation_reducer";
+import AcceptMonumentJobReducer from "./accept_monument_job_reducer";
+import ActivateFactionTalentReducer from "./activate_faction_talent_reducer";
 import AddItemToBeehiveSlotReducer from "./add_item_to_beehive_slot_reducer";
 import ApplyFertilizerReducer from "./apply_fertilizer_reducer";
 import CancelAlkContractReducer from "./cancel_alk_contract_reducer";
@@ -53,6 +55,7 @@ import CheckFlareExpiryReducer from "./check_flare_expiry_reducer";
 import CheckGrenadeFusesReducer from "./check_grenade_fuses_reducer";
 import CheckPlantGrowthReducer from "./check_plant_growth_reducer";
 import CheckResourceRespawnsReducer from "./check_resource_respawns_reducer";
+import ClaimMonumentJobReducer from "./claim_monument_job_reducer";
 import CleanupExpiredAnimalCorpsesReducer from "./cleanup_expired_animal_corpses_reducer";
 import CleanupExpiredDodgeRollsReducer from "./cleanup_expired_dodge_rolls_reducer";
 import CleanupExpiredFertilizerPatchesReducer from "./cleanup_expired_fertilizer_patches_reducer";
@@ -204,11 +207,13 @@ import OpenCampfireContainerReducer from "./open_campfire_container_reducer";
 import OpenFurnaceContainerReducer from "./open_furnace_container_reducer";
 import OpenRainCollectorContainerReducer from "./open_rain_collector_container_reducer";
 import OpenStorageBoxContainerReducer from "./open_storage_box_container_reducer";
+import OperateFactionDeployableReducer from "./operate_faction_deployable_reducer";
 import PickupBarbecueReducer from "./pickup_barbecue_reducer";
 import PickupBrothPotReducer from "./pickup_broth_pot_reducer";
 import PickupCookingStationReducer from "./pickup_cooking_station_reducer";
 import PickupDoorReducer from "./pickup_door_reducer";
 import PickupDroppedItemReducer from "./pickup_dropped_item_reducer";
+import PickupFactionDeployableReducer from "./pickup_faction_deployable_reducer";
 import PickupLanternReducer from "./pickup_lantern_reducer";
 import PickupRepairBenchReducer from "./pickup_repair_bench_reducer";
 import PickupStorageBoxReducer from "./pickup_storage_box_reducer";
@@ -220,6 +225,7 @@ import PlaceCampfireReducer from "./place_campfire_reducer";
 import PlaceCookingStationReducer from "./place_cooking_station_reducer";
 import PlaceDoorReducer from "./place_door_reducer";
 import PlaceExplosiveReducer from "./place_explosive_reducer";
+import PlaceFactionDeployableReducer from "./place_faction_deployable_reducer";
 import PlaceFenceReducer from "./place_fence_reducer";
 import PlaceFoundationReducer from "./place_foundation_reducer";
 import PlaceFurnaceReducer from "./place_furnace_reducer";
@@ -249,6 +255,7 @@ import ProcessDawnCleanupReducer from "./process_dawn_cleanup_reducer";
 import ProcessDroneDailyReducer from "./process_drone_daily_reducer";
 import ProcessDroneFlightTickReducer from "./process_drone_flight_tick_reducer";
 import ProcessExtractionReducer from "./process_extraction_reducer";
+import ProcessFactionGameplayReducer from "./process_faction_gameplay_reducer";
 import ProcessFirePatchDamageReducer from "./process_fire_patch_damage_reducer";
 import ProcessFishTrapConversionReducer from "./process_fish_trap_conversion_reducer";
 import ProcessFoodSpoilageReducer from "./process_food_spoilage_reducer";
@@ -315,6 +322,7 @@ import RepairItemReducer from "./repair_item_reducer";
 import RequestTutorialHintReducer from "./request_tutorial_hint_reducer";
 import ResetFactionReducer from "./reset_faction_reducer";
 import RespawnAtSleepingBagReducer from "./respawn_at_sleeping_bag_reducer";
+import RespawnAtTideBeaconReducer from "./respawn_at_tide_beacon_reducer";
 import RespawnBoneCarvingKitReducer from "./respawn_bone_carving_kit_reducer";
 import RespawnDestroyedBarrelsReducer from "./respawn_destroyed_barrels_reducer";
 import RespawnMilitaryCratesReducer from "./respawn_military_crates_reducer";
@@ -431,6 +439,7 @@ import UpgradeFenceReducer from "./upgrade_fence_reducer";
 import UpgradeFoundationReducer from "./upgrade_foundation_reducer";
 import UpgradeWallReducer from "./upgrade_wall_reducer";
 import UseEquippedItemReducer from "./use_equipped_item_reducer";
+import UseFactionToolReducer from "./use_faction_tool_reducer";
 import UseMatronsMarkReducer from "./use_matrons_mark_reducer";
 import WaterCropsReducer from "./water_crops_reducer";
 import WipeAllBuildingPrivilegesReducer from "./wipe_all_building_privileges_reducer";
@@ -499,6 +508,10 @@ import DroneFlightScheduleRow from "./drone_flight_schedule_table";
 import DroppedItemRow from "./dropped_item_table";
 import DroppedItemDespawnScheduleRow from "./dropped_item_despawn_schedule_table";
 import ExplosiveDetonationScheduleRow from "./explosive_detonation_schedule_table";
+import FactionDeployableRow from "./faction_deployable_table";
+import FactionEffectRow from "./faction_effect_table";
+import FactionReportRow from "./faction_report_table";
+import FactionTickRow from "./faction_tick_table";
 import FenceRow from "./fence_table";
 import FertilizerPatchRow from "./fertilizer_patch_table";
 import FertilizerPatchCleanupScheduleRow from "./fertilizer_patch_cleanup_schedule_table";
@@ -551,6 +564,8 @@ import MilitaryRationRespawnScheduleRow from "./military_ration_respawn_schedule
 import MineCartRespawnScheduleRow from "./mine_cart_respawn_schedule_table";
 import MinimapCacheRow from "./minimap_cache_table";
 import MonumentPartRow from "./monument_part_table";
+import NeutralNpcRow from "./neutral_npc_table";
+import NeutralQuestProgressRow from "./neutral_quest_progress_table";
 import PlacedExplosiveRow from "./placed_explosive_table";
 import PlantConfigDefinitionRow from "./plant_config_definition_table";
 import PlantedSeedRow from "./planted_seed_table";
@@ -1317,6 +1332,59 @@ const tablesSchema = __schema({
       { name: 'explosive_detonation_schedule_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, ExplosiveDetonationScheduleRow),
+  faction_deployable: __table({
+    name: 'faction_deployable',
+    indexes: [
+      { name: 'chunk_index', algorithm: 'btree', columns: [
+        'chunkIndex',
+      ] },
+      { name: 'id', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { name: 'owner', algorithm: 'btree', columns: [
+        'owner',
+      ] },
+    ],
+    constraints: [
+      { name: 'faction_deployable_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, FactionDeployableRow),
+  faction_effect: __table({
+    name: 'faction_effect',
+    indexes: [
+      { name: 'key', algorithm: 'btree', columns: [
+        'key',
+      ] },
+      { name: 'player_id', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'faction_effect_key_key', constraint: 'unique', columns: ['key'] },
+    ],
+  }, FactionEffectRow),
+  faction_report: __table({
+    name: 'faction_report',
+    indexes: [
+      { name: 'player_id', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'faction_report_player_id_key', constraint: 'unique', columns: ['playerId'] },
+    ],
+  }, FactionReportRow),
+  faction_tick: __table({
+    name: 'faction_tick',
+    indexes: [
+      { name: 'id', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'faction_tick_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, FactionTickRow),
   fence: __table({
     name: 'fence',
     indexes: [
@@ -1959,6 +2027,31 @@ const tablesSchema = __schema({
       { name: 'monument_part_id_key', constraint: 'unique', columns: ['id'] },
     ],
   }, MonumentPartRow),
+  neutral_npc: __table({
+    name: 'neutral_npc',
+    indexes: [
+      { name: 'id', algorithm: 'btree', columns: [
+        'id',
+      ] },
+    ],
+    constraints: [
+      { name: 'neutral_npc_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, NeutralNpcRow),
+  neutral_quest_progress: __table({
+    name: 'neutral_quest_progress',
+    indexes: [
+      { name: 'id', algorithm: 'btree', columns: [
+        'id',
+      ] },
+      { name: 'player_id', algorithm: 'btree', columns: [
+        'playerId',
+      ] },
+    ],
+    constraints: [
+      { name: 'neutral_quest_progress_id_key', constraint: 'unique', columns: ['id'] },
+    ],
+  }, NeutralQuestProgressRow),
   placed_explosive: __table({
     name: 'placed_explosive',
     indexes: [
@@ -2989,6 +3082,8 @@ const tablesSchema = __schema({
 const reducersSchema = __reducers(
   __reducerSchema("accept_alk_contract", AcceptAlkContractReducer),
   __reducerSchema("accept_matronage_invitation", AcceptMatronageInvitationReducer),
+  __reducerSchema("accept_monument_job", AcceptMonumentJobReducer),
+  __reducerSchema("activate_faction_talent", ActivateFactionTalentReducer),
   __reducerSchema("add_item_to_beehive_slot", AddItemToBeehiveSlotReducer),
   __reducerSchema("apply_fertilizer", ApplyFertilizerReducer),
   __reducerSchema("cancel_alk_contract", CancelAlkContractReducer),
@@ -3006,6 +3101,7 @@ const reducersSchema = __reducers(
   __reducerSchema("check_grenade_fuses", CheckGrenadeFusesReducer),
   __reducerSchema("check_plant_growth", CheckPlantGrowthReducer),
   __reducerSchema("check_resource_respawns", CheckResourceRespawnsReducer),
+  __reducerSchema("claim_monument_job", ClaimMonumentJobReducer),
   __reducerSchema("cleanup_expired_animal_corpses", CleanupExpiredAnimalCorpsesReducer),
   __reducerSchema("cleanup_expired_dodge_rolls", CleanupExpiredDodgeRollsReducer),
   __reducerSchema("cleanup_expired_fertilizer_patches", CleanupExpiredFertilizerPatchesReducer),
@@ -3157,11 +3253,13 @@ const reducersSchema = __reducers(
   __reducerSchema("open_furnace_container", OpenFurnaceContainerReducer),
   __reducerSchema("open_rain_collector_container", OpenRainCollectorContainerReducer),
   __reducerSchema("open_storage_box_container", OpenStorageBoxContainerReducer),
+  __reducerSchema("operate_faction_deployable", OperateFactionDeployableReducer),
   __reducerSchema("pickup_barbecue", PickupBarbecueReducer),
   __reducerSchema("pickup_broth_pot", PickupBrothPotReducer),
   __reducerSchema("pickup_cooking_station", PickupCookingStationReducer),
   __reducerSchema("pickup_door", PickupDoorReducer),
   __reducerSchema("pickup_dropped_item", PickupDroppedItemReducer),
+  __reducerSchema("pickup_faction_deployable", PickupFactionDeployableReducer),
   __reducerSchema("pickup_lantern", PickupLanternReducer),
   __reducerSchema("pickup_repair_bench", PickupRepairBenchReducer),
   __reducerSchema("pickup_storage_box", PickupStorageBoxReducer),
@@ -3173,6 +3271,7 @@ const reducersSchema = __reducers(
   __reducerSchema("place_cooking_station", PlaceCookingStationReducer),
   __reducerSchema("place_door", PlaceDoorReducer),
   __reducerSchema("place_explosive", PlaceExplosiveReducer),
+  __reducerSchema("place_faction_deployable", PlaceFactionDeployableReducer),
   __reducerSchema("place_fence", PlaceFenceReducer),
   __reducerSchema("place_foundation", PlaceFoundationReducer),
   __reducerSchema("place_furnace", PlaceFurnaceReducer),
@@ -3202,6 +3301,7 @@ const reducersSchema = __reducers(
   __reducerSchema("process_drone_daily", ProcessDroneDailyReducer),
   __reducerSchema("process_drone_flight_tick", ProcessDroneFlightTickReducer),
   __reducerSchema("process_extraction", ProcessExtractionReducer),
+  __reducerSchema("process_faction_gameplay", ProcessFactionGameplayReducer),
   __reducerSchema("process_fire_patch_damage", ProcessFirePatchDamageReducer),
   __reducerSchema("process_fish_trap_conversion", ProcessFishTrapConversionReducer),
   __reducerSchema("process_food_spoilage", ProcessFoodSpoilageReducer),
@@ -3268,6 +3368,7 @@ const reducersSchema = __reducers(
   __reducerSchema("request_tutorial_hint", RequestTutorialHintReducer),
   __reducerSchema("reset_faction", ResetFactionReducer),
   __reducerSchema("respawn_at_sleeping_bag", RespawnAtSleepingBagReducer),
+  __reducerSchema("respawn_at_tide_beacon", RespawnAtTideBeaconReducer),
   __reducerSchema("respawn_bone_carving_kit", RespawnBoneCarvingKitReducer),
   __reducerSchema("respawn_destroyed_barrels", RespawnDestroyedBarrelsReducer),
   __reducerSchema("respawn_military_crates", RespawnMilitaryCratesReducer),
@@ -3384,6 +3485,7 @@ const reducersSchema = __reducers(
   __reducerSchema("upgrade_foundation", UpgradeFoundationReducer),
   __reducerSchema("upgrade_wall", UpgradeWallReducer),
   __reducerSchema("use_equipped_item", UseEquippedItemReducer),
+  __reducerSchema("use_faction_tool", UseFactionToolReducer),
   __reducerSchema("use_matrons_mark", UseMatronsMarkReducer),
   __reducerSchema("water_crops", WaterCropsReducer),
   __reducerSchema("wipe_all_building_privileges", WipeAllBuildingPrivilegesReducer),

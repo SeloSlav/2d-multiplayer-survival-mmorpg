@@ -10,8 +10,14 @@ interface DamageRange {
 
 const COMPATIBLE_WEAPONS_BY_AMMO_TYPE: Record<string, string[]> = {
   Arrow: ['Hunting Bow', 'Crossbow'],
-  Bullet: ['Makarov PM', 'PP-91 KEDR'],
+  Bullet: ['Makarov PM', 'PP-91 KEDR', 'Black Wolf Gunblade', 'Battalion SMG'],
   HarpoonDart: ['Reed Harpoon Gun'],
+};
+const SPECIAL_AMMO_WEAPONS: Record<string, string[]> = {
+  'Flash Round': ['Flash Hammer'],
+  'Acid Capsule': ['Acid Sprayer'],
+  'Reef Net': ['Net Cannon'],
+  'Mortar Shell': [],
 };
 
 const WEAPON_TOOLTIP_LABELS: Record<string, string> = {
@@ -42,7 +48,8 @@ export function calculateEffectiveAmmoDamage(
   }
 
   const results: { weaponName: string; damage: DamageRange }[] = [];
-  const weaponsToCheck = availableWeapons || COMPATIBLE_WEAPONS_BY_AMMO_TYPE[ammoTypeTag] || [];
+  const compatible = SPECIAL_AMMO_WEAPONS[ammoDefinition.name] ?? COMPATIBLE_WEAPONS_BY_AMMO_TYPE[ammoTypeTag] ?? [];
+  const weaponsToCheck = availableWeapons ? compatible.filter(weapon => availableWeapons.includes(weapon)) : compatible;
 
   for (const weaponName of weaponsToCheck) {
     const weaponDefinition = getWeaponDefinition(itemDefinitions, weaponName);
@@ -154,4 +161,4 @@ export function getAmmoDamageTooltip(
     default:
       return damageSummary;
   }
-} 
+}

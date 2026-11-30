@@ -1,6 +1,7 @@
 import React, { useState, useRef, useCallback, useEffect, useMemo } from 'react';
-import { MemoryGridNode, MEMORY_GRID_NODES, FACTIONS, isNodeAvailable } from './MemoryGridData';
+import { MemoryGridNode, MEMORY_GRID_NODES, FACTIONS, FACTION_RESET_COST, FACTION_INVESTMENT, isNodeAvailable } from './MemoryGridData';
 import MemoryGridNodeComponent from './MemoryGridNode';
+import { factionGear, factionItemIcon } from '../engine/presentation/factionAppearance';
 import './MemoryGrid.css';
 
 // Import faction emblem images for info panel
@@ -16,11 +17,11 @@ interface MemoryGridProps {
   purchasedNodes?: Set<string>; // Set of purchased node IDs
   totalShardsSpent?: number; // Total shards spent (for faction unlock requirements)
   onNodePurchase?: (node: MemoryGridNode) => void;
-  onFactionReset?: () => void; // Callback for resetting faction (costs 2000 shards)
+  onFactionReset?: () => void;
+  onTalentActivate?: (node: MemoryGridNode) => void;
+  talentReadyAt?: ReadonlyMap<string, number>;
+  actionFeedback?: string;
 }
-
-// Faction reset cost - must match server/src/memory_grid.rs FACTION_RESET_COST
-const FACTION_RESET_COST = 2000;
 
 const MemoryGrid: React.FC<MemoryGridProps> = ({
   playerShards = 1000, // Default for demo
@@ -28,9 +29,20 @@ const MemoryGrid: React.FC<MemoryGridProps> = ({
   totalShardsSpent = 0, // Total shards spent
   onNodePurchase,
   onFactionReset,
+  onTalentActivate,
+  talentReadyAt,
+  actionFeedback,
 }) => {
   // State for faction reset confirmation dialog
   const [showResetConfirm, setShowResetConfirm] = useState(false);
+  const [now, setNow] = useState(Date.now);
+  const hasCooldown = Boolean(talentReadyAt?.size);
+  useEffect(() => {
+    if (!hasCooldown) return;
+    setNow(Date.now());
+    const timer = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, [hasCooldown]);
   // Initialize with center node selected by default
   const [selectedNode, setSelectedNode] = useState<MemoryGridNode | null>(() => 
     MEMORY_GRID_NODES.find(n => n.id === 'center') || null
@@ -563,7 +575,7 @@ const MemoryGrid: React.FC<MemoryGridProps> = ({
                   opacity: canAffordReset ? 1 : 0.5
                 }}
                 disabled={!canAffordReset}
-                title={canAffordReset ? 'Reset faction (2000 shards)' : 'Need 2000 shards to reset'}
+                title={`Reset faction (${FACTION_RESET_COST.toLocaleString()} shards)`}
               >
                 Reset Faction ({FACTION_RESET_COST})
               </button>
@@ -719,6 +731,7 @@ const MemoryGrid: React.FC<MemoryGridProps> = ({
             const faction = displayNode.faction ? FACTIONS[displayNode.faction] : null;
             const canAfford = playerShards >= displayNode.cost;
             const isUnlockNode = displayNode.id.startsWith('unlock-');
+            const cooldown = Math.max(0, Math.ceil(((talentReadyAt?.get(displayNode.id) ?? 0) - now) / 1000));
             
             // Get faction emblem image
             const getFactionEmblem = () => {
@@ -795,87 +808,31 @@ const MemoryGrid: React.FC<MemoryGridProps> = ({
                   )}
                 </div>
                 
-                {/* Show "coming soon" message for faction unlock nodes */}
-                {displayNode.id.includes('unlock-') && (
-                  <div style={{ 
-                    marginTop: '8px', 
-                    padding: '8px', 
-                    background: 'rgba(124, 58, 237, 0.1)', 
-                    border: '1px solid #7c3aed',
-                    borderRadius: '4px',
-                    fontSize: '11px'
-                  }}>
-                    <div style={{ color: '#7c3aed', fontWeight: 'bold', marginBottom: '6px', fontSize: '16px' }}>
-                      🚧 Coming Soon
-                    </div>
-                    <div style={{ color: '#9ca3af', fontSize: '12px', lineHeight: '1.5' }}>
-                      Faction unlocks will be available in v1.0 release after early access ends.
+                {isUnlockNode && displayNode.status === 'locked' && (
+                  <p>{unlockedFaction
+                    ? `Reset your ${unlockedFaction.name} alignment to join another faction.`
+                    : `Spend ${FACTION_INVESTMENT.toLocaleString()} shards to unlock a faction (${totalShardsSpent.toLocaleString()} spent).`}</p>
+                )}
+                {!!displayNode.unlocksItems?.length && (
+                  <div>
+                    <p>{displayNode.unlocksItems.join(', ')}</p>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                      {displayNode.unlocksItems.map(name => {
+                        const gear = factionGear(name);
+                        const icon = gear && factionItemIcon(gear.icon);
+                        return icon ? <img key={name} src={icon} width={34} height={34} alt={name} title={name} /> : null;
+                      })}
                     </div>
                   </div>
                 )}
-                
-                {/* TEMPORARILY DISABLED - Original faction lock message code */}
-                {/* TODO: Uncomment this code when enabling faction unlocks */}
-                {/*
-                {displayNode.status === 'locked' && displayNode.id.includes('unlock-') && (() => {
-                  const isLockedDueToFaction = !!unlockedFaction;
-                  
-                  // Check requirement
-                  const MIN_TOTAL_SHARDS = 2000;
-                  const meetsShardRequirement = totalShardsSpent >= MIN_TOTAL_SHARDS;
-                  
-                  if (isLockedDueToFaction) {
-                    return (
-                      <div style={{ 
-                        marginTop: '8px', 
-                        padding: '6px 8px', 
-                        background: 'rgba(239, 68, 68, 0.1)', 
-                        border: '1px solid #ef4444',
-                        borderRadius: '4px',
-                        fontSize: '11px'
-                      }}>
-                        <div style={{ color: '#ef4444', fontWeight: 'bold', marginBottom: '4px' }}>
-                          ⚔ Faction Locked
-                        </div>
-                        <div style={{ color: '#9ca3af', marginBottom: '4px' }}>
-                          You have already joined <span style={{ color: unlockedFaction.color, fontWeight: 'bold' }}>{unlockedFaction.name}</span>.
-                        </div>
-                        <div style={{ color: '#f59e0b', fontSize: '10px' }}>
-                          Reset your faction (2000 shards) to choose a different path.
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  // Show requirement if not met
-                  if (!meetsShardRequirement) {
-                    return (
-                      <div style={{ 
-                        marginTop: '8px', 
-                        padding: '8px', 
-                        background: 'rgba(59, 130, 246, 0.1)', 
-                        border: '1px solid #3b82f6',
-                        borderRadius: '4px',
-                        fontSize: '11px'
-                      }}>
-                        <div style={{ color: '#3b82f6', fontWeight: 'bold', marginBottom: '6px' }}>
-                          🔒 Faction Unlock Requirement
-                        </div>
-                        <div style={{ color: '#9ca3af', fontSize: '10px', lineHeight: '1.5', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                          <span style={{ color: '#ef4444' }}>✗</span>
-                          <span>Spend at least 2,000 total shards on core grid</span>
-                          <span style={{ color: '#6b7280', marginLeft: 'auto' }}>
-                            ({totalShardsSpent.toLocaleString()} / 2,000)
-                          </span>
-                        </div>
-                      </div>
-                    );
-                  }
-                  
-                  return null;
-                })()}
-                */}
-                
+                {displayNode.status === 'purchased' && displayNode.ability && onTalentActivate && (
+                  <button type="button" onClick={() => onTalentActivate(displayNode)}
+                    style={{ width: '100%', padding: 6, pointerEvents: 'auto' }}>
+                    {cooldown > 0 ? `Bind to X · Ready in ${cooldown}s` : `Bind ${displayNode.name} to X`}
+                  </button>
+                )}
+                {actionFeedback && <p role="status">{actionFeedback}</p>}
+
                 {displayNode.status === 'available' && canAfford && onNodePurchase && (
                   <button
                     onClick={() => onNodePurchase(displayNode)}
@@ -893,7 +850,7 @@ const MemoryGrid: React.FC<MemoryGridProps> = ({
                       pointerEvents: 'auto' // Re-enable pointer events for button
                     }}
                   >
-                    UNLOCK BLUEPRINT
+                    {isUnlockNode ? 'JOIN FACTION' : displayNode.unlocksItems?.length ? 'UNLOCK BLUEPRINTS' : 'INSTALL TALENT'}
                   </button>
                 )}
                 
@@ -996,4 +953,4 @@ const MemoryGrid: React.FC<MemoryGridProps> = ({
   );
 };
 
-export default MemoryGrid; 
+export default MemoryGrid;

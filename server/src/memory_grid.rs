@@ -160,8 +160,7 @@ fn is_node_available(purchased_nodes: &str, node_id: &str, prerequisites: &[&str
         // REQUIREMENT: Minimum total shard investment (8000 shards)
         // Simple requirement: Just need to have spent 8000 shards total
         // This ensures players have meaningful progression before committing to a faction
-        const MIN_TOTAL_SHARDS: u64 = 8000;
-        if total_shards_spent < MIN_TOTAL_SHARDS {
+        if total_shards_spent < crate::faction_grid::GRID.faction_investment {
             return false; // Not enough total investment
         }
         
@@ -322,91 +321,7 @@ fn get_node_info(node_id: &str) -> Option<(u64, Vec<&'static str>)> {
         // 5 nodes per path = 23200 shards to complete one path
         // ============================================
         
-        // BLACK WOLVES - Berserker Path (Total: 23200 shards)
-        "riot-vest" => Some((1600, vec!["unlock-black-wolves"])),
-        "shock-pike" => Some((2400, vec!["riot-vest"])),
-        "slab-shield" => Some((3600, vec!["shock-pike"])),
-        "flash-hammer" => Some((5600, vec!["slab-shield"])),
-        "adrenal-surge" => Some((10000, vec!["flash-hammer"])), // Capstone
-        
-        // BLACK WOLVES - Assassin Path (Total: 23200 shards)
-        "combat-stims" => Some((1600, vec!["unlock-black-wolves"])),
-        "suppressor-rig" => Some((2400, vec!["combat-stims"])),
-        "grav-boots" => Some((3600, vec!["suppressor-rig"])),
-        "field-interrogator" => Some((5600, vec!["grav-boots"])),
-        "armor-durability" => Some((10000, vec!["field-interrogator"])), // Capstone
-        
-        // HIVE - Industrialist Path (Total: 23200 shards)
-        "spore-grain-vat" => Some((1600, vec!["unlock-hive"])),
-        "slime-furnace" => Some((2400, vec!["spore-grain-vat"])),
-        "chameleon-harness" => Some((3600, vec!["slime-furnace"])),
-        "mealworm-factory" => Some((5600, vec!["chameleon-harness"])),
-        "crafting-speed-hive" => Some((10000, vec!["mealworm-factory"])), // Capstone
-        
-        // HIVE - Toxicologist Path (Total: 23200 shards)
-        "venom-knife" => Some((1600, vec!["unlock-hive"])),
-        "poison-resistance" => Some((2400, vec!["venom-knife"])),
-        "acid-sprayer" => Some((3600, vec!["poison-resistance"])),
-        "toxic-coating" => Some((5600, vec!["acid-sprayer"])),
-        "toxic-bloom" => Some((10000, vec!["toxic-coating"])), // Capstone
-        
-        // UNIVERSITY - Engineer Path (Total: 23200 shards)
-        "auto-turret" => Some((1600, vec!["unlock-university"])),
-        "scanner-drone" => Some((2400, vec!["auto-turret"])),
-        "repair-swarm" => Some((3600, vec!["scanner-drone"])),
-        "stabilizer-field" => Some((5600, vec!["repair-swarm"])),
-        "fabricator-burst" => Some((10000, vec!["stabilizer-field"])), // Capstone
-        
-        // UNIVERSITY - Scholar Path (Total: 23200 shards)
-        "logic-furnace" => Some((1600, vec!["unlock-university"])),
-        "bioprinter-table" => Some((2400, vec!["logic-furnace"])),
-        "geneforge-vat" => Some((3600, vec!["bioprinter-table"])),
-        "mining-yield-ii" => Some((5600, vec!["geneforge-vat"])),
-        "crafting-speed-uni" => Some((10000, vec!["mining-yield-ii"])), // Capstone
-        
-        // DATA ANGELS - Netrunner Path (Total: 23200 shards)
-        "jammer-tower" => Some((1600, vec!["unlock-data-angels"])),
-        "ghost-uplink" => Some((2400, vec!["jammer-tower"])),
-        "neurochef-decryptor" => Some((3600, vec!["ghost-uplink"])),
-        "drone-hijack" => Some((5600, vec!["neurochef-decryptor"])),
-        "hacking-speed" => Some((10000, vec!["drone-hijack"])), // Capstone
-        
-        // DATA ANGELS - Phantom Path (Total: 23200 shards)
-        "backdoor-cloak" => Some((1600, vec!["unlock-data-angels"])),
-        "signal-scrubber" => Some((2400, vec!["backdoor-cloak"])),
-        "memory-leech" => Some((3600, vec!["signal-scrubber"])),
-        "movement-speed-da" => Some((5600, vec!["memory-leech"])),
-        "overclock" => Some((10000, vec!["movement-speed-da"])), // Capstone
-        
-        // BATTALION - Colonel Path (Total: 23200 shards)
-        "battalion-smg" => Some((1600, vec!["unlock-battalion"])),
-        "mortar-nest" => Some((2400, vec!["battalion-smg"])),
-        "fragment-armor" => Some((3600, vec!["mortar-nest"])),
-        "ammo-press" => Some((5600, vec!["fragment-armor"])),
-        "ranged-damage" => Some((10000, vec!["ammo-press"])), // Capstone
-        
-        // BATTALION - Tactician Path (Total: 23200 shards)
-        "tactical-optics" => Some((1600, vec!["unlock-battalion"])),
-        "supply-cache" => Some((2400, vec!["tactical-optics"])),
-        "field-ration-kit" => Some((3600, vec!["supply-cache"])),
-        "max-hp" => Some((5600, vec!["field-ration-kit"])),
-        "rally-cry" => Some((10000, vec!["max-hp"])), // Capstone
-        
-        // ADMIRALTY - Captain Path (Total: 23200 shards)
-        "tide-beacon" => Some((1600, vec!["unlock-admiralty"])),
-        "storm-sail-raft" => Some((2400, vec!["tide-beacon"])),
-        "net-cannon" => Some((3600, vec!["storm-sail-raft"])),
-        "luminous-buoy" => Some((5600, vec!["net-cannon"])),
-        "naval-command" => Some((10000, vec!["luminous-buoy"])), // Capstone
-        
-        // ADMIRALTY - Storm Caller Path (Total: 23200 shards)
-        "saltwater-desal" => Some((1600, vec!["unlock-admiralty"])),
-        "weathercock-tower" => Some((2400, vec!["saltwater-desal"])),
-        "weather-resistance" => Some((3600, vec!["weathercock-tower"])),
-        "tide-gauge" => Some((5600, vec!["weather-resistance"])),
-        "tempest-call" => Some((10000, vec!["tide-gauge"])), // Capstone
-        
-        _ => None, // Unknown node
+        _ => crate::faction_grid::purchase_info(node_id),
     }
 }
 
@@ -439,10 +354,10 @@ pub fn purchase_memory_grid_node(ctx: &spacetimedb::ReducerContext, node_id: Str
     if !is_node_available(&progress.purchased_nodes, &node_id, &prerequisites, progress.total_shards_spent) {
         // Provide helpful error message for faction unlocks
         if node_id.starts_with("unlock-") {
-            if progress.total_shards_spent < 8000 {
+            if progress.total_shards_spent < crate::faction_grid::GRID.faction_investment {
                 return Err(format!(
-                    "Faction unlock requires spending at least 8000 total shards. Currently spent: {}",
-                    progress.total_shards_spent
+                    "Faction unlock requires spending at least {} total shards. Currently spent: {}",
+                    crate::faction_grid::GRID.faction_investment, progress.total_shards_spent
                 ));
             }
         }
@@ -493,6 +408,9 @@ pub fn initialize_player_memory_grid(ctx: &spacetimedb::ReducerContext) {
 
 /// Helper function to get display name for a node ID
 fn get_node_display_name(node_id: &str) -> String {
+    if let Some(node) = crate::faction_grid::node(node_id) {
+        return node.name.clone();
+    }
     match node_id {
         // Center
         "center" => "Neural Interface".to_string(),
@@ -589,7 +507,6 @@ pub fn player_has_node(ctx: &spacetimedb::ReducerContext, player_id: Identity, n
 // ============================================
 
 /// Mining Efficiency bonus from memory grid node (+30% yield)
-pub const MINING_EFFICIENCY_MULTIPLIER: f32 = 1.30;
 
 /// Crafting Speed I bonus from memory grid node (15% faster = 0.85x time)
 pub const CRAFTING_SPEED_1_MULTIPLIER: f32 = 0.85;
@@ -599,8 +516,14 @@ pub const CRAFTING_SPEED_2_MULTIPLIER: f32 = 0.75;
 
 /// Check if a player has the Mining Efficiency memory grid node unlocked
 /// This grants +30% resource yield from all gathering activities (mining, chopping)
-pub fn player_has_mining_efficiency(ctx: &spacetimedb::ReducerContext, player_id: Identity) -> bool {
-    player_has_node(ctx, player_id, "mining-efficiency")
+pub fn mining_yield_multiplier(ctx: &spacetimedb::ReducerContext, player_id: Identity) -> f32 {
+    if player_has_node(ctx, player_id, "mining-yield-ii") {
+        1.35
+    } else if player_has_node(ctx, player_id, "mining-efficiency") {
+        1.30
+    } else {
+        1.0
+    }
 }
 
 /// Get the crafting speed multiplier for a player based on their memory grid nodes
@@ -610,18 +533,20 @@ pub fn player_has_mining_efficiency(ctx: &spacetimedb::ReducerContext, player_id
 /// - Crafting Speed I: 0.85 (15% faster)
 /// - Crafting Speed II: 0.75 (25% faster) - stacks additively with I
 pub fn get_crafting_speed_multiplier(ctx: &spacetimedb::ReducerContext, player_id: Identity) -> f32 {
-    // Check for Crafting Speed II first (better bonus)
-    if player_has_node(ctx, player_id, "crafting-speed-2") {
-        return CRAFTING_SPEED_2_MULTIPLIER;
+    let base = if player_has_node(ctx, player_id, "crafting-speed-2") {
+        CRAFTING_SPEED_2_MULTIPLIER
+    } else if player_has_node(ctx, player_id, "crafting-speed-1") {
+        CRAFTING_SPEED_1_MULTIPLIER
+    } else {
+        1.0
+    };
+    if player_has_node(ctx, player_id, "crafting-speed-uni") {
+        base * 0.75
+    } else if player_has_node(ctx, player_id, "crafting-speed-hive") {
+        base * 0.80
+    } else {
+        base
     }
-    
-    // Check for Crafting Speed I
-    if player_has_node(ctx, player_id, "crafting-speed-1") {
-        return CRAFTING_SPEED_1_MULTIPLIER;
-    }
-    
-    // No crafting speed nodes
-    1.0
 }
 
 /// Get the memory grid node ID required to craft a specific item
@@ -634,6 +559,9 @@ pub fn get_crafting_speed_multiplier(ctx: &spacetimedb::ReducerContext, player_i
 /// - Bandage, Bone Club, Bone Knife, Reed Water Bottle
 /// - Rope, Cloth, Combat Ladle, Matron's Chest
 pub fn get_required_node_for_item(item_name: &str) -> Option<&'static str> {
+    if let Some(node) = crate::faction_grid::item_node(item_name) {
+        return Some(&node.id);
+    }
     match item_name {
         // Tier 1 items
         "Metal Hatchet" => Some("metal-hatchet"),
@@ -712,11 +640,8 @@ pub fn get_required_node_for_item(item_name: &str) -> Option<&'static str> {
     }
 }
 
-/// Cost in shards to reset faction choice
-pub const FACTION_RESET_COST: u64 = 5000;
-
 /// List of all faction unlock node IDs
-const FACTION_UNLOCK_NODES: [&str; 6] = [
+pub const FACTION_UNLOCK_NODES: [&str; 6] = [
     "unlock-black-wolves",
     "unlock-hive", 
     "unlock-university",
@@ -725,27 +650,6 @@ const FACTION_UNLOCK_NODES: [&str; 6] = [
     "unlock-admiralty",
 ];
 
-/// List of all faction branch node IDs (to be removed on reset)
-const FACTION_BRANCH_NODES: [&str; 60] = [
-    // Black Wolves
-    "riot-vest", "shock-pike", "slab-shield", "flash-hammer", "adrenal-surge",
-    "combat-stims", "suppressor-rig", "grav-boots", "field-interrogator", "armor-durability",
-    // Hive
-    "spore-grain-vat", "slime-furnace", "chameleon-harness", "mealworm-factory", "crafting-speed-hive",
-    "venom-knife", "poison-resistance", "acid-sprayer", "toxic-coating", "toxic-bloom",
-    // University
-    "auto-turret", "scanner-drone", "repair-swarm", "stabilizer-field", "fabricator-burst",
-    "logic-furnace", "bioprinter-table", "geneforge-vat", "mining-yield-ii", "crafting-speed-uni",
-    // Data Angels
-    "jammer-tower", "ghost-uplink", "neurochef-decryptor", "drone-hijack", "hacking-speed",
-    "backdoor-cloak", "signal-scrubber", "memory-leech", "movement-speed-da", "overclock",
-    // Battalion
-    "battalion-smg", "mortar-nest", "fragment-armor", "ammo-press", "ranged-damage",
-    "tactical-optics", "supply-cache", "field-ration-kit", "max-hp", "rally-cry",
-    // Admiralty
-    "tide-beacon", "storm-sail-raft", "net-cannon", "luminous-buoy", "naval-command",
-    "saltwater-desal", "weathercock-tower", "weather-resistance", "tide-gauge", "tempest-call",
-];
 
 /// Get which faction a player has unlocked (if any)
 pub fn get_player_faction(ctx: &spacetimedb::ReducerContext, player_id: Identity) -> Option<String> {
@@ -765,7 +669,7 @@ pub fn player_has_faction(ctx: &spacetimedb::ReducerContext, player_id: Identity
 }
 
 /// Reducer: Reset faction choice - removes faction unlock and all faction branch nodes
-/// Costs FACTION_RESET_COST shards (2000)
+/// Clears faction talents and their ongoing effects.
 #[reducer]
 pub fn reset_faction(ctx: &spacetimedb::ReducerContext) -> Result<(), String> {
     let player_id = ctx.sender();
@@ -779,17 +683,18 @@ pub fn reset_faction(ctx: &spacetimedb::ReducerContext) -> Result<(), String> {
         return Err("You have not unlocked any faction yet.".to_string());
     }
     
+    let reset_cost = crate::faction_grid::GRID.faction_reset;
     // Check if player has enough shards
     let available_shards = count_memory_shards_in_inventory(ctx, player_id);
-    if available_shards < FACTION_RESET_COST {
+    if available_shards < reset_cost {
         return Err(format!(
             "Insufficient memory shards for faction reset. Need {} but only have {}.",
-            FACTION_RESET_COST, available_shards
+            reset_cost, available_shards
         ));
     }
     
     // Consume shards
-    consume_memory_shards(ctx, player_id, FACTION_RESET_COST)?;
+    consume_memory_shards(ctx, player_id, reset_cost)?;
     
     // Remove all faction-related nodes from purchased list
     let mut nodes: Vec<&str> = progress.purchased_nodes
@@ -799,16 +704,17 @@ pub fn reset_faction(ctx: &spacetimedb::ReducerContext) -> Result<(), String> {
     
     // Filter out faction unlocks and branches
     nodes.retain(|node| {
-        !FACTION_UNLOCK_NODES.contains(node) && !FACTION_BRANCH_NODES.contains(node)
+        !FACTION_UNLOCK_NODES.contains(node) && crate::faction_grid::node(node).is_none()
     });
     
     // Update progress
     let mut updated_progress = progress.clone();
     updated_progress.purchased_nodes = nodes.join(",");
-    updated_progress.total_shards_spent += FACTION_RESET_COST;
+    updated_progress.total_shards_spent += reset_cost;
     updated_progress.last_updated = ctx.timestamp;
     
     ctx.db.memory_grid_progress().player_id().update(updated_progress);
+    crate::faction_abilities::clear_talents(ctx, player_id);
     
     // Record the reset as a special "purchase"
     let reset_record = MemoryGridPurchase {
@@ -816,14 +722,14 @@ pub fn reset_faction(ctx: &spacetimedb::ReducerContext) -> Result<(), String> {
         player_id,
         node_id: "faction-reset".to_string(),
         node_name: "Faction Reset".to_string(),
-        cost: FACTION_RESET_COST,
+        cost: reset_cost,
         purchased_at: ctx.timestamp,
     };
     ctx.db.memory_grid_purchases().insert(reset_record);
     
     spacetimedb::log::info!(
         "Player {} reset their faction for {} shards",
-        player_id, FACTION_RESET_COST
+        player_id, reset_cost
     );
     
     Ok(())

@@ -49,6 +49,7 @@ import path from 'path';
 import { db, type UserRecord, type AuthCodeData, type PasswordResetToken } from './database.js';
 import { initializeKeys, getPrivateKey, getPublicJWK, keyId } from './jwt-keys.js';
 import { Resend } from 'resend';
+import { registerSteamLogin } from './steam-openid.js';
 
 /* -------------------------------------------------------------------------- */
 /* Config                                                                     */
@@ -57,6 +58,14 @@ const PORT        = config.port;
 const ISSUER_URL  = config.issuerUrl;
 const SALT_ROUNDS = config.saltRounds;
 const CLIENT_ID   = 'vibe-survival-game-client';
+const STEAM_ENABLED = process.env.STEAM_SIGN_IN !== '0';
+const GAME_ORIGINS = new Set([
+    'http://localhost:3008', 'http://localhost:3009', 'http://127.0.0.1:3009',
+    'http://localhost:5173', 'http://127.0.0.1:5173',
+    'https://brothandbullets.com', 'https://www.brothandbullets.com',
+    'https://broth-and-bullets-production-client-production.up.railway.app',
+    ...(process.env.GAME_CLIENT_ORIGINS ?? '').split(',').map(origin => origin.trim()).filter(Boolean),
+]);
 const PASSWORD_RESET_EXPIRY_MINUTES = 15;
 
 // Initialize Resend for email sending
@@ -564,19 +573,12 @@ function renderResetPasswordPage(opts: { token?: string; email?: string; error?:
 
   // --- CORS Middleware --- 
   app.use('*', cors({ 
-      origin: [
-          'http://localhost:3008', 
-          'http://localhost:3009',
-          'http://localhost:5173',
-          'http://127.0.0.1:5173',
-          'https://brothandbullets.com',
-          'https://www.brothandbullets.com',
-          'https://broth-and-bullets-production-client-production.up.railway.app'
-      ],
+      origin: [...GAME_ORIGINS],
       allowMethods: ['GET', 'POST', 'OPTIONS'],
       allowHeaders: ['Content-Type', 'Authorization'],
       credentials: true,
   }));
+  if (STEAM_ENABLED) registerSteamLogin(app, ISSUER_URL, GAME_ORIGINS, CLIENT_ID);
 
   // --- OIDC Discovery Endpoint --- 
   app.get('/.well-known/openid-configuration', (c) => {
@@ -1173,6 +1175,7 @@ function renderResetPasswordPage(opts: { token?: string; email?: string; error?:
             
             <div class="divider"></div>
             
+            ${STEAM_ENABLED ? `<p class="form-link"><a href="/auth/steam/start?${queryString}">Sign in with Steam</a></p>` : ''}
             <p class="form-link">Don't have an account? <a href="/auth/password/register?${queryString}">Create Account</a></p>
         </div>
     </body>
@@ -1867,24 +1870,21 @@ function renderResetPasswordPage(opts: { token?: string; email?: string; error?:
     }
 
     if (calculatedChallenge !== codeData.codeChallenge) {
-        console.error(`[AuthServer] /token: PKCE verification failed. Expected ${codeData.codeChallenge}, got ${calculatedChallenge}`);
-        await db.deleteAuthCode(code);
         return c.text('invalid_grant', 400); 
     }
 
-    if (clientIdForm !== codeData.clientId) {
-         console.error(`[AuthServer] /token: Client ID mismatch.`);
-         await db.deleteAuthCode(code);
-         return c.text('invalid_grant', 400); 
+    if (clientIdForm !== codeData.clientId || redirectUriForm !== codeData.redirectUri
+        || !(await db.consumeAuthCode(code))) {
+        return c.text('invalid_grant', 400);
     }
 
     const userId = codeData.userId;
-    await db.deleteAuthCode(code);
+    const provider = userId.startsWith('steam:') ? 'steam' : 'password';
 
     console.log('[Token Endpoint] Code verified. Generating JWT...');
     
     // Look up user to get email for token
-    const user = await db.getUserById(userId);
+    const user = provider === 'password' ? await db.getUserById(userId) : null;
     const userEmail = user?.email;
     
     const payload = {
@@ -1892,6 +1892,7 @@ function renderResetPasswordPage(opts: { token?: string; email?: string; error?:
         sub: userId,
         aud: clientIdForm,
         iat: Math.floor(Date.now() / 1000),
+        provider,
         email: userEmail, // Include email in token
     };
 
@@ -1921,4 +1922,4 @@ function renderResetPasswordPage(opts: { token?: string; email?: string; error?:
 
   console.log(`🚀 Auth server → ${ISSUER_URL}`);
   serve({ fetch: app.fetch, port: PORT });
-})(); 
+})();

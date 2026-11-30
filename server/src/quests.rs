@@ -506,7 +506,7 @@ pub fn send_sova_quest_message(
 }
 
 /// Award quest rewards (XP + shards)
-fn award_quest_rewards(
+pub(crate) fn award_quest_rewards(
     ctx: &ReducerContext,
     player_id: Identity,
     xp: u64,
@@ -559,6 +559,7 @@ pub fn track_quest_progress(
     
     // Track daily quest progress
     track_daily_progress(ctx, player_id, &objective_type, target_id, amount)?;
+    crate::neutral_quests::track(ctx, player_id, &objective_type, target_id, amount);
     
     Ok(())
 }
@@ -768,7 +769,7 @@ fn track_tutorial_progress(
 }
 
 /// Helper function to check if an action matches an objective
-fn matches_objective(
+pub(crate) fn matches_objective(
     action_type: &QuestObjectiveType,
     action_target: Option<&str>,
     objective_type: &QuestObjectiveType,

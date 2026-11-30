@@ -27,6 +27,7 @@ export interface PresentationEntity {
   deathTime?: { microsSinceUnixEpoch: bigint }; shockActiveUntil?: { microsSinceUnixEpoch: bigint };
   deathTimestamp?: { microsSinceUnixEpoch: bigint }; knockedOutAt?: { microsSinceUnixEpoch: bigint }; lastConsumedAt?: { microsSinceUnixEpoch: bigint };
   playerId?: unknown; playerIdentity?: unknown; effectType?: unknown; itemName?: string;
+  kind?: string; activeUntil?: { microsSinceUnixEpoch: bigint }; offlineUntil?: { microsSinceUnixEpoch: bigint };
   startedAt?: { microsSinceUnixEpoch: bigint }; endsAt?: { microsSinceUnixEpoch: bigint };
   castTime?: { microsSinceUnixEpoch: bigint }; targetX?: number; targetY?: number; fishingRod?: string; hasBite?: boolean;
   equippedItemDefId?: bigint | number; iconAssetName?: string; name?: string;

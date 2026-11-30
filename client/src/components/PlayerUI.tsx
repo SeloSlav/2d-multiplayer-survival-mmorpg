@@ -1450,6 +1450,8 @@ const PlayerUI: React.FC<PlayerUIProps> = ({
     if (!localPlayer) {
         return null;
     }
+    const talents = memoryGridProgress?.get(localPlayer.identity.toHexString())?.purchasedNodes.split(',') ?? [];
+    const maxHealth = talents.includes('max-hp') ? 120 : 100;
 
     // --- Render without DndContext/Overlay ---
     return (
@@ -1509,7 +1511,7 @@ const PlayerUI: React.FC<PlayerUIProps> = ({
                                 overflow: 'hidden',
                             }}>
                                 <div style={{
-                                    width: `${(localPlayer.health / 100) * 100}%`,
+                                    width: `${Math.min(100, localPlayer.health / maxHealth * 100)}%`,
                                     height: '100%',
                                     background: localPlayer.health < lowNeedThreshold 
                                         ? 'linear-gradient(90deg, #ff2020, #ff4040)' 
@@ -1642,7 +1644,7 @@ const PlayerUI: React.FC<PlayerUIProps> = ({
                         label="HP" 
                         iconType="heart"
                         value={localPlayer.health} 
-                        maxValue={100} 
+                        maxValue={maxHealth}
                         barColor="#ff4040" 
                         hasActiveEffect={isHealthHealingOverTime}
                         hasBleedEffect={isPlayerBleeding}

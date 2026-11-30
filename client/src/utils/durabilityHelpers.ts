@@ -203,7 +203,7 @@ export function hasDurabilitySystem(itemDef: ItemDefinition): boolean {
     const categoryTag = itemDef.category.tag;
     
     // Check category
-    if (categoryTag === 'Weapon' || categoryTag === 'Tool' || categoryTag === 'RangedWeapon') {
+    if (categoryTag === 'Weapon' || categoryTag === 'Tool' || categoryTag === 'RangedWeapon' || categoryTag === 'Armor') {
         return true;
     }
     

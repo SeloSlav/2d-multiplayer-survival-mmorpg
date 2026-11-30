@@ -70,6 +70,7 @@ import { renderCairn } from './cairnRenderingUtils';
 import { renderWoodenStorageBox, BOX_TYPE_COMPOST, BOX_TYPE_TANNING_RACK, BOX_TYPE_REFRIGERATOR, BOX_TYPE_REPAIR_BENCH, BOX_TYPE_COOKING_STATION, BOX_TYPE_SCARECROW, BOX_TYPE_MILITARY_RATION, BOX_TYPE_MILITARY_CRATE, BOX_TYPE_MINE_CART, BOX_TYPE_FISH_TRAP, BOX_TYPE_WILD_BEEHIVE, BOX_TYPE_PLAYER_BEEHIVE } from './woodenStorageBoxRenderingUtils';
 import { getPlayerSwingProgress, renderEquippedItem, renderMeleeSwipeArcIfSwinging } from './equippedItemRenderingUtils';
 import { cutoutPlayerReady, resolveCutoutHeldItem, resolvePlayerHeldItem } from '../../engine/presentation/world2d/cutoutPlayer';
+import { activeFactionEffect, factionSnapshot } from '../../engine/runtime/factionWorld';
 import { getPaintedItemArt } from '../../engine/presentation/world2d/cutoutHeldGear';
 import { resolveWornArmor } from '../../engine/presentation/wornArmor';
 import { renderPlayer, isPlayerHovered } from './playerRenderingUtils';
@@ -1168,8 +1169,10 @@ export const renderYSortedEntities = ({
              !playerForRendering.isKnockedOut && !playerIsSnorkelingEarly;
          const cutoutReady = cutoutPlayerReady();
          const renderCutoutItem = cutoutReady && !isSwimmingSplitRender && equipment?.equippedItemInstanceId != null;
+         const bladeSlash = itemDef?.name === 'Black Wolf Gunblade' &&
+             Boolean(activeFactionEffect(factionSnapshot(connection), playerId, 'gunblade-slash', nowMs));
          const cutoutItem = renderCutoutItem ? resolveCutoutHeldItem(itemDef, itemImg, {
-             equipment, definitions: itemDefinitions, icons: itemImagesRef.current, nowMs, isLocal: Boolean(isLocalPlayer),
+             equipment, definitions: itemDefinitions, icons: itemImagesRef.current, nowMs, isLocal: Boolean(isLocalPlayer), bladeSlash,
          }) : null;
          const armor = resolveWornArmor(equipment, inventoryItems, itemDefinitions);
          const itemBehindPlayer = playerForRendering.direction === 'up' || playerForRendering.direction === 'left';

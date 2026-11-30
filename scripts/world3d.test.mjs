@@ -636,6 +636,7 @@ import { WebGpuWorldSurface } from '../client/src/engine/presentation/world3d/We
 import { StaticWorldBatches } from '../client/src/engine/presentation/world3d/StaticWorldBatches.ts';
 import { getWorldRenderer, resolveWorldRenderer, selectWorldRenderer, subscribeWorldRenderer } from '../client/src/engine/presentation/world3d/rendererRollout.ts';
 import { GameCanvasPointerRuntime } from '../client/src/engine/runtime/gameCanvasPointerRuntime.ts';
+import { applyScopeProjection, easeScopeZoom, SCOPE_ZOOM } from '../client/src/engine/presentation/scopeProjection.ts';
 import { groundOffset, groundPosition, insideShelter } from '../client/src/engine/presentation/world3d/groundAnchor.ts';
 import { getTreeCollisionOffset, getBarrelCollisionOffset, SHELTER_DIMS } from '../client/src/config/entityGroundGeometry.ts';
 import { createInspectionWorld } from '../client/src/engine/presentation/world3d/inspectionWorld.ts';
@@ -1653,6 +1654,39 @@ test('pointer mapping uses logical pixels on the low-resolution GPU canvas', () 
   assert.deepEqual(runtime.getSnapshot().canvasMousePos, { x: 100, y: 100 });
   runtime.stop();
   assert.equal(listeners.size, 0);
+});
+
+test('scoped pointer matches the painted camera projection and returns to normal aim on release', () => {
+  const listeners = new Map();
+  const canvas = {
+    getBoundingClientRect: () => ({ left: 18, top: 24, width: 640, height: 360 }),
+    addEventListener: (name, handler) => listeners.set(name, handler),
+    removeEventListener: name => listeners.delete(name),
+  };
+  const runtime = new GameCanvasPointerRuntime();
+  const options = { canvasRef: { current: canvas }, canvasSize: { width: 1280, height: 720 },
+    cameraOffsetX: -600, cameraOffsetY: -1200 };
+  runtime.configure(options);
+  const camera = { x: -596, y: -1205 };
+  runtime.refreshWorldPosition(camera.x, camera.y, SCOPE_ZOOM);
+  const transform = new Matrix4();
+  applyScopeProjection({
+    translate: (x, y) => transform.multiply(new Matrix4().makeTranslation(x, y, 0)),
+    scale: (x, y) => transform.multiply(new Matrix4().makeScale(x, y, 1)),
+  }, 1280, 720, SCOPE_ZOOM);
+  for (const [x, y] of [[1240, 1560], [1000, 1700], [1540, 1350]]) {
+    const screen = new Vector3(x + camera.x, y + camera.y, 0).applyMatrix4(transform);
+    listeners.get('mousemove')({ clientX: screen.x / 2 + 18, clientY: screen.y / 2 + 24 });
+    runtime.configure(options);
+    assert.deepEqual(runtime.getSnapshot().worldMousePos, { x, y });
+  }
+  const mid = easeScopeZoom(1, SCOPE_ZOOM, 55);
+  assert.ok(mid > 1 && mid < SCOPE_ZOOM);
+  assert.equal(easeScopeZoom(mid, 1, 1000), 1);
+  runtime.refreshWorldPosition(options.cameraOffsetX, options.cameraOffsetY, 1);
+  listeners.get('mousemove')({ clientX: 338, clientY: 204 });
+  assert.deepEqual(runtime.getSnapshot().worldMousePos, { x: 1240, y: 1560 });
+  runtime.stop();
 });
 
 test('entity-ID variants are deterministic and distinct', () => {

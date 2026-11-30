@@ -131,6 +131,13 @@ fn get_rain_intensity_at_position(ctx: &ReducerContext, pos_x: f32, pos_y: f32) 
     // Calculate chunk index for the player's position
     let chunk_index = calculate_chunk_index(pos_x, pos_y);
     
+    if crate::faction_abilities::tempest_at(ctx, (pos_x, pos_y)) {
+        return 1.0;
+    }
+    if crate::faction_deployables::wet_weather(ctx, (pos_x, pos_y)) {
+        return 0.55;
+    }
+
     // Check chunk-based weather first
     if let Some(chunk_weather) = ctx.db.chunk_weather().chunk_index().find(&chunk_index) {
         return chunk_weather.rain_intensity;
@@ -377,4 +384,4 @@ pub fn check_and_remove_wet_from_environment(ctx: &ReducerContext) -> Result<(),
     }
 
     Ok(())
-} 
+}

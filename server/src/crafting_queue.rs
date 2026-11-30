@@ -68,6 +68,7 @@ pub fn start_crafting(ctx: &ReducerContext, recipe_id: u64) -> Result<(), String
     // 1b. Check Station Requirement
     let output_item_def = item_def_table.id().find(recipe.output_item_def_id)
         .ok_or(format!("Output item definition not found for recipe {}", recipe_id))?;
+    crate::faction_grid::check_item_access(ctx, sender_id, &output_item_def.name)?;
     
     if let Some(ref station_name) = output_item_def.requires_station {
         // Check if player has the required station effect
@@ -265,6 +266,10 @@ pub fn start_crafting(ctx: &ReducerContext, recipe_id: u64) -> Result<(), String
             sender_id, (1.0 - memory_grid_multiplier) * 100.0);
     }
 
+    if crate::faction_abilities::consume_fabricator_burst(ctx, sender_id) {
+        crate::items::add_item_to_player_inventory(ctx, sender_id, recipe.output_item_def_id, recipe.output_quantity)?;
+        return Ok(());
+    }
     // 5. Add to Queue
     let queue_item = CraftingQueueItem {
         queue_item_id: 0, // Auto-increment
@@ -303,6 +308,7 @@ pub fn start_crafting_multiple(ctx: &ReducerContext, recipe_id: u64, quantity_to
     // 1b. Check Station Requirement
     let output_item_def = item_def_table.id().find(recipe.output_item_def_id)
         .ok_or(format!("Output item definition not found for recipe {}", recipe_id))?;
+    crate::faction_grid::check_item_access(ctx, sender_id, &output_item_def.name)?;
     
     if let Some(ref station_name) = output_item_def.requires_station {
         // Check if player has the required station effect
@@ -487,7 +493,13 @@ pub fn start_crafting_multiple(ctx: &ReducerContext, recipe_id: u64, quantity_to
             sender_id, (1.0 - memory_grid_multiplier) * 100.0);
     }
 
-    for i in 0..quantity_to_craft {
+    let first = if crate::faction_abilities::consume_fabricator_burst(ctx, sender_id) {
+        crate::items::add_item_to_player_inventory(ctx, sender_id, recipe.output_item_def_id, recipe.output_quantity)?;
+        1
+    } else {
+        0
+    };
+    for i in first..quantity_to_craft {
         let item_finish_time = current_item_start_time + crafting_duration_per_item;
         
         let queue_item = CraftingQueueItem {
@@ -1040,4 +1052,4 @@ pub fn init_crafting_schedule(ctx: &ReducerContext) -> Result<(), String> {
         log::debug!("Crafting finish check schedule already exists.");
     }
     Ok(())
-} 
+}

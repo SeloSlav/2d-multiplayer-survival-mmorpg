@@ -47,6 +47,13 @@ export const WEAPON_MODELS = {
   'Reed Harpoon Gun': spec('harpoon-gun', 'longgun', 1.12, 0x9e9c68),
   'Makarov PM': spec('pistol', 'pistol', .48, C.iron),
   'PP-91 KEDR': spec('smg', 'longgun', .76, 0x465454),
+  'Black Wolf Gunblade': spec('rifle', 'longgun', 1.17, 0x282e37),
+  'Battalion SMG': spec('smg', 'longgun', .88, 0x59644e),
+  'Flash Hammer': spec('shotgun', 'longgun', .88, 0x8c4c48),
+  'Acid Sprayer': spec('harpoon-gun', 'longgun', .78, 0x8ba65b),
+  'Net Cannon': spec('harpoon-gun', 'longgun', 1.27, 0x4ea2a8),
+  'Shock Pike': spec('spear', 'staff', 2.15, 0x619cbd),
+  'Venom Knife': spec('blade', 'one', .55, 0x9aca60),
   'Grenade': spec('grenade', 'one', .28, 0x707d59),
   'Flare': spec('flare', 'one', .42, 0xab5143),
   'Rock': spec('rock', 'one', .3, C.stone),
@@ -131,6 +138,11 @@ function firearm(kit: ModelKit, root: Group, p: WeaponSpec, name: string): void 
       kit.part(root, 'box', C.steel, [.13, .035, .045], [.12, .15, .06]);
     }
     for (let i = 0; i < 4; i++) kit.part(root, 'box', C.coal, [.175, .045, .018], [0, .145, .21 + i * .055]);
+  }
+  if (name === 'Black Wolf Gunblade') {
+    const blade = kit.prism(root, 0xc2cbcb, [[.23,-.086],[1.16,-.086],[.84,.045],[.24,.045]], -.015, .015);
+    blade.rotation.y = -Math.PI / 2;
+    kit.part(root, 'box', 0xb73d49, [.134,.042,.08], [0,.132,.332]);
   }
 }
 

@@ -519,7 +519,8 @@ pub fn load_ranged_weapon(ctx: &ReducerContext) -> Result<(), String> {
     // Get weapon stats for magazine capacity and reload time
     let weapon_stats = ranged_weapon_stats.item_name().find(&item_def.name);
     let magazine_capacity = weapon_stats.as_ref().map(|s| s.magazine_capacity).unwrap_or(0);
-    let magazine_reload_time_secs = weapon_stats.as_ref().map(|s| s.magazine_reload_time_secs).unwrap_or(0.0);
+    let magazine_reload_time_secs = weapon_stats.as_ref().map(|s| s.magazine_reload_time_secs).unwrap_or(0.0)
+        * crate::faction_abilities::reload_multiplier(ctx, sender_id);
     
     // --- Reload Cooldown Check ---
     // If weapon has a reload time and we've started a reload, check if enough time has passed
@@ -541,7 +542,7 @@ pub fn load_ranged_weapon(ctx: &ReducerContext) -> Result<(), String> {
     // Bows and Crossbows use Arrow ammunition
     // Firearms (Makarov PM, PP-91 KEDR, etc.) use Bullet ammunition
     // Harpoon Guns use HarpoonDart ammunition
-    let is_firearm = item_def.name == "Makarov PM" || item_def.name == "PP-91 KEDR"; // Firearms use 9x18mm bullets
+    let is_firearm = crate::faction_grid::uses_firearm_ammo(&item_def.name) || crate::faction_grid::required_round(&item_def.name).is_some();
     let is_harpoon_gun = item_def.name == "Reed Harpoon Gun"; // Underwater harpoon weapons
     
     let required_ammo_type = if is_harpoon_gun {
@@ -567,6 +568,7 @@ pub fn load_ranged_weapon(ctx: &ReducerContext) -> Result<(), String> {
     for ammo_def in item_defs.iter().filter(|def| {
         def.category == crate::items::ItemCategory::Ammunition
             && def.ammo_type == Some(required_ammo_type)
+            && (!is_firearm || crate::faction_grid::compatible_bullet(&item_def.name, &def.name))
     }) {
         // Check if player has at least 1 of this ammo in inventory/hotbar
         let has_ammo = inventory_items.iter().any(|item| {
@@ -805,7 +807,7 @@ pub fn use_equipped_item(ctx: &ReducerContext) -> Result<(), String> {
         }
     };
     
-    let item_def = item_defs.id().find(item_def_id)
+    let mut item_def = item_defs.id().find(item_def_id)
         .ok_or_else(|| "Equipped item definition not found".to_string())?;
     
     // --- Check if item is broken (durability depleted) ---
@@ -815,10 +817,19 @@ pub fn use_equipped_item(ctx: &ReducerContext) -> Result<(), String> {
         return Err("This item is broken and cannot be used.".to_string());
     }
 
-    // --- Skip ranged weapons for melee use_equipped_item logic ---
-    if item_def.category == crate::items::ItemCategory::RangedWeapon {
-        return Err("Ranged weapons should be fired using fire_projectile, not used as melee weapons.".to_string());
+    if matches!(item_def.name.as_str(), "Signal Scrubber" | "Neurochef Decryptor") {
+        return crate::faction_abilities::use_faction_tool(ctx, equipped_item_instance_id);
     }
+    if item_def.category == crate::items::ItemCategory::RangedWeapon {
+        if item_def.name != "Black Wolf Gunblade" {
+            return Err("Use primary attack to fire this weapon.".into());
+        }
+        item_def.category = crate::items::ItemCategory::Weapon;
+        item_def.damage_type = Some(crate::models::DamageType::Slash);
+        item_def.pvp_damage_min = Some(36);
+        item_def.pvp_damage_max = Some(42);
+    }
+    crate::faction_abilities::break_cloak(ctx, sender_id);
 
     // --- Torch cannot be used as a weapon while underwater (snorkeling) ---
     // Wading on the surface is allowed; reach onto dry land is handled in combat::process_attack (miss).
@@ -876,7 +887,7 @@ pub fn use_equipped_item(ctx: &ReducerContext) -> Result<(), String> {
         for other_player in players_table.iter() {
             if other_player.identity == sender_id { continue; } // Skip self
             if other_player.is_dead { continue; } // Skip dead players
-            if other_player.health >= 100.0 { continue; } // Skip players at full health
+            if other_player.health >= crate::faction_abilities::max_health(ctx, other_player.identity) { continue; } // Skip players at full health
 
             let dx = other_player.position_x - player_pos.position_x;
             let dy = other_player.position_y - player_pos.position_y;
@@ -987,7 +998,7 @@ pub fn use_equipped_item(ctx: &ReducerContext) -> Result<(), String> {
     // SPEARS: Thrusting weapons with FOCUSED arc and VERY LONG range
     // The 60° arc is a balance between precision thrusting and forgiving the 4-directional limitation
     // (server only stores up/down/left/right, so we need some tolerance for diagonal aiming)
-    if item_def.name == "Wooden Spear" || item_def.name == "Stone Spear" || item_def.name == "Reed Harpoon" {
+    if item_def.name == "Wooden Spear" || item_def.name == "Stone Spear" || item_def.name == "Reed Harpoon" || item_def.name == "Shock Pike" {
         // Spears have the longest melee range - their defining advantage
         actual_attack_range = PLAYER_RADIUS * SPEAR_MELEE_RANGE_MULTIPLIER;
         // 60° arc (30° each side) - narrower than swing weapons, but forgiving enough
@@ -1117,6 +1128,10 @@ pub fn use_equipped_item(ctx: &ReducerContext) -> Result<(), String> {
     let mut current_equipment_mut = current_equipment.clone(); // Clone to modify for swing time
     current_equipment_mut.swing_start_time_ms = now_ms;
     active_equipments.player_identity().update(current_equipment_mut); // Update with new swing time
+    if item_def.name == "Black Wolf Gunblade" {
+        crate::faction_abilities::set_effect(ctx, sender_id, "gunblade-slash",
+            (player.position_x, player.position_y), 1, 1);
+    }
     
     // Play weapon swing sound for all weapon swings
     sound_events::emit_weapon_swing_sound(ctx, player.position_x, player.position_y, sender_id);

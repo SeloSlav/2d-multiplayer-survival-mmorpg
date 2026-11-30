@@ -250,7 +250,7 @@ pub fn respawn_randomly(ctx: &ReducerContext) -> Result<(), String> { // Renamed
     current_player.direction = "down".to_string();
 
     // --- Reset Stats and State ---
-    current_player.health = 100.0;
+    current_player.health = crate::faction_abilities::max_health(ctx, sender_id);
     current_player.hunger = PLAYER_STARTING_HUNGER;
     current_player.thirst = PLAYER_STARTING_THIRST;
     current_player.warmth = 100.0;

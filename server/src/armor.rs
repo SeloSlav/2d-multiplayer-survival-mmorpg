@@ -24,6 +24,7 @@ pub fn calculate_total_damage_resistance(ctx: &ReducerContext, player_id: Identi
 
         for maybe_instance_id in armor_instance_ids.iter().flatten() {
             if let Some(item_instance) = inventory_items.instance_id().find(*maybe_instance_id) {
+                if crate::durability::is_item_broken(&item_instance) { continue; }
                 if let Some(item_def) = item_defs.id().find(item_instance.item_def_id) {
                     if let Some(resistance) = item_def.damage_resistance {
                         total_resistance += resistance;
@@ -58,6 +59,7 @@ pub fn calculate_total_warmth_bonus(ctx: &ReducerContext, player_id: Identity) -
 
         for maybe_instance_id in armor_instance_ids.iter().flatten() {
             if let Some(item_instance) = inventory_items.instance_id().find(*maybe_instance_id) {
+                if crate::durability::is_item_broken(&item_instance) { continue; }
                 if let Some(item_def) = item_defs.id().find(item_instance.item_def_id) {
                     if let Some(warmth) = item_def.warmth_bonus {
                         total_warmth_bonus += warmth;
@@ -90,6 +92,9 @@ pub fn get_equipped_armor_pieces(ctx: &ReducerContext, player_id: Identity) -> V
 
         for maybe_instance_id in armor_instance_ids.iter().flatten() {
             if let Some(item_instance) = inventory_items.instance_id().find(maybe_instance_id) {
+                if crate::durability::is_item_broken(&item_instance) {
+                    continue;
+                }
                 if let Some(item_def) = item_defs.id().find(&item_instance.item_def_id) {
                     armor_pieces.push(item_def);
                 }
@@ -97,6 +102,24 @@ pub fn get_equipped_armor_pieces(ctx: &ReducerContext, player_id: Identity) -> V
         }
     }
     armor_pieces
+}
+
+pub fn wear_armor(ctx: &ReducerContext, player_id: Identity, damage: f32) {
+    let Some(gear) = ctx.db.active_equipment().player_identity().find(player_id) else { return };
+    let loss = (damage * 0.075).clamp(0.1, 5.0)
+        * if crate::memory_grid::player_has_node(ctx, player_id, "armor-durability") { 0.8 } else { 1.0 };
+    let slots = [gear.head_item_instance_id, gear.chest_item_instance_id,
+        gear.legs_item_instance_id, gear.feet_item_instance_id, gear.hands_item_instance_id,
+        gear.back_item_instance_id];
+    for id in slots.into_iter().flatten() {
+        if let Some(mut item) = ctx.db.inventory_item().instance_id().find(id) {
+            let current = crate::durability::get_durability(&item).unwrap_or(crate::durability::MAX_DURABILITY);
+            if current > 0.0 {
+                crate::durability::set_durability(&mut item, (current - loss).max(0.0));
+                ctx.db.inventory_item().instance_id().update(item);
+            }
+        }
+    }
 }
 
 /// Calculates total resistance for a specific damage type from all equipped armor

@@ -1,4 +1,5 @@
 import { mark } from '../../utils/profiler';
+import { applyScopeProjection } from '../presentation/scopeProjection';
 import { renderInteractionIndicators } from '../../utils/renderers/interactionIndicatorRenderingUtils';
 import {
   renderRoadLamppostLight,
@@ -95,6 +96,7 @@ interface RenderLateFramePassesOptions {
   vignetteOpacity: number;
   canvasWidth: number;
   canvasHeight: number;
+  zoom?: number;
   fpsProfilerRef: { current: any };
   isProfilerRecording?: boolean;
   ySortedEntityCount: number;
@@ -144,10 +146,13 @@ export function renderLateFramePasses({
   vignetteOpacity,
   canvasWidth,
   canvasHeight,
+  zoom = 1,
   fpsProfilerRef,
   isProfilerRecording,
   ySortedEntityCount,
 }: RenderLateFramePassesOptions): { frameTime: number } {
+  ctx.save();
+  applyScopeProjection(ctx, canvasWidth, canvasHeight, zoom);
   renderInteractionIndicators({
     ctx,
     cameraOffsetX,
@@ -312,6 +317,7 @@ export function renderLateFramePasses({
       cameraOffsetY,
     });
   }
+  ctx.restore();
 
   if (vignetteOpacity > 0) {
     ctx.save();

@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { SleepingBag } from '../generated/types';
+import type { FactionDeployable, SleepingBag } from '../generated/types';
+import { factionErrorMessage } from '../engine/runtime/factionWorld';
 import { drawMinimapOntoCanvas, MINIMAP_DIMENSIONS, worldToMinimapCoords, calculateMinimapViewport } from './Minimap'; // Import Minimap drawing and helpers
 import { gameConfig } from '../config/gameConfig'; // Import gameConfig
 import { useGameScreenWorldTables } from '../engine/react/selectors';
@@ -7,6 +8,8 @@ import { useGameScreenWorldTables } from '../engine/react/selectors';
 interface DeathScreenProps {
   onRespawnRandomly: () => void | Promise<void>;
   onRespawnAtBag: (bagId: number) => void | Promise<void>;
+  onRespawnAtBeacon?: (deviceId: bigint) => void | Promise<void>;
+  tideBeacons?: FactionDeployable[];
   localPlayerIdentity: string | null;
   sleepingBagImage?: HTMLImageElement | null;
   deathMarkerImage?: HTMLImageElement | null;
@@ -50,6 +53,8 @@ const getDeathCauseMessage = (deathCause: string): string => {
 const DeathScreen: React.FC<DeathScreenProps> = ({
   onRespawnRandomly,
   onRespawnAtBag,
+  onRespawnAtBeacon,
+  tideBeacons = [],
   localPlayerIdentity,
   sleepingBagImage,
   deathMarkerImage,
@@ -58,6 +63,7 @@ const DeathScreen: React.FC<DeathScreenProps> = ({
   torchOnImage,
 }) => {
   const worldTables = useGameScreenWorldTables();
+  const [beaconError, setBeaconError] = useState('');
   const sleepingBags = worldTables.sleepingBags;
   const players = worldTables.players;
   const trees = worldTables.trees;
@@ -486,7 +492,20 @@ const DeathScreen: React.FC<DeathScreenProps> = ({
               No Sleeping Bags Available
             </button>
           )}
+          {tideBeacons.map((beacon, index) => (
+            <button type="button" key={String(beacon.id)} disabled={isRespawning} style={styles.buttonYellow}
+              onClick={() => {
+                setIsRespawning(true);
+                setBeaconError('');
+                Promise.resolve(onRespawnAtBeacon?.(beacon.id))
+                  .catch(error => setBeaconError(factionErrorMessage(error)))
+                  .finally(() => setIsRespawning(false));
+              }}>
+              Respawn at Tide Beacon{tideBeacons.length > 1 ? ` ${index + 1}` : ''}
+            </button>
+          ))}
         </div>
+        {beaconError && <p role="status">{beaconError}</p>}
         
         {ownedBags.size === 0 && (
             <p style={styles.noBagsText}>No sleeping bags placed.</p>
@@ -646,4 +665,4 @@ const styles: { [key: string]: React.CSSProperties } = {
   },
 };
 
-export default DeathScreen; 
+export default DeathScreen;

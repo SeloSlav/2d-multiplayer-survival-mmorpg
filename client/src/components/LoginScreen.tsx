@@ -602,7 +602,7 @@ const LoginScreen: React.FC<LoginScreenProps> = ({
                             textShadow: '0 0 10px rgba(0, 255, 255, 0.5)',
                         }}
                     >
-                        {userProfile.email || 'User'}
+                        {userProfile.email || (userProfile.provider === 'steam' ? 'Steam account' : 'User')}
                     </span>
                     <button
                         onClick={logout}
@@ -949,6 +949,8 @@ const LoginScreen: React.FC<LoginScreenProps> = ({
                                                 window.location.reload();
                                             } else if (connectionError && retryConnection) {
                                                 retryConnection();
+                                            } else if (authError && !isAuthenticated) {
+                                                void loginRedirect();
                                             } else {
                                                 window.location.reload();
                                             }

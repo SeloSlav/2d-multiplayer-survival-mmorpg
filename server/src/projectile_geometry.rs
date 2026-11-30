@@ -25,7 +25,7 @@ pub fn planar_gravity_multiplier(source: ProjectileSource, weapon: Option<&str>,
         ProjectileSource::Player if self_ammo => straight,
         ProjectileSource::Player => match weapon {
             Some("Hunting Bow" | "Crossbow") => straight,
-            Some("Makarov PM" | "PP-91 KEDR") => firearm,
+            Some("Makarov PM" | "PP-91 KEDR" | "Battalion SMG" | "Black Wolf Gunblade") => firearm,
             _ => 1.0,
         },
     }

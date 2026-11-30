@@ -15,6 +15,7 @@ const DEFAULT_RESOURCE_TABLES = [
   'furnace',
   'lantern',
   'turret',
+  'faction_deployable',
   'homestead_hearth',
   'broth_pot',
   'wooden_storage_box',

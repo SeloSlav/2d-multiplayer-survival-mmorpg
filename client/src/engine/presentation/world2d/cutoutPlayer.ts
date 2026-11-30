@@ -61,6 +61,7 @@ interface HeldItemContext {
   icons: ReadonlyMap<string, HTMLImageElement>;
   isLocal: boolean;
   nowMs: number;
+  bladeSlash?: boolean;
 }
 
 export function resolveCutoutHeldItem(
@@ -75,6 +76,9 @@ export function resolveCutoutHeldItem(
   const sprite = painted ?? asGearSprite(icon);
   if (!sprite) return null;
   const mounted = painted ? resolvePaintedGrip(item.name, sprite) : resolveWristGrip(item.name, sprite);
+  if (mounted && context.bladeSlash && item.name === 'Black Wolf Gunblade') {
+    return { ...mounted, mode: 'upright', artAngle: -Math.PI / 2, twoHanded: false };
+  }
   if (mounted?.mode === 'aim') {
     const pose = getRangedItemPose(context.equipment, item.name, context.nowMs, context.isLocal);
     const ammoDef = pose.ammoVisible ? context.definitions.get(String(context.equipment.loadedAmmoDefId)) : undefined;

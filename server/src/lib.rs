@@ -146,6 +146,9 @@ mod world_cover;
 mod metadata_providers; // <<< ADDED: Provides plant/seed metadata to client
 mod sea_stack; // <<< ADDED: Sea stack decorative entities
 mod memory_grid; // <<< ADDED: Memory Grid tech tree system
+mod faction_grid;
+mod faction_abilities;
+mod faction_deployables;
 mod building; // <<< ADDED: Building system (foundations, walls, doors)
 mod building_enclosure; // <<< ADDED: Building enclosure detection (rain protection, "inside" logic)
 mod indoors;
@@ -182,6 +185,7 @@ mod repair_bench; // <<< ADDED: Repair bench for item repair
 mod cooking_station; // <<< ADDED: Cooking station for advanced food recipes
 mod player_progression; // <<< ADDED: Player progression system (XP, achievements, leaderboards)
 mod quests; // <<< ADDED: Quest system (tutorial + daily quests)
+mod neutral_quests;
 mod beacon_event; // <<< ADDED: Memory Beacon server event system (airdrop-style)
 mod drone; // <<< ADDED: Periodic drone flyover event (eerie shadow across island)
 mod military_ration; // <<< ADDED: Military ration loot crate system
@@ -838,6 +842,7 @@ pub fn init_module(ctx: &ReducerContext) -> Result<(), String> {
     crate::items::seed_food_poisoning_risks(ctx)?;
     crate::items::seed_ranged_weapon_stats(ctx)?;
     crate::crafting::seed_recipes(ctx)?;
+    crate::faction_abilities::init(ctx)?;
     // Seed plant configuration data for Encyclopedia
     crate::plants_database::populate_plant_config_definitions(ctx);
     // Seed progression system data
@@ -1397,9 +1402,14 @@ fn resume_game_systems(ctx: &ReducerContext) -> Result<(), String> {
 /// idempotent, so they can be safely called on every connection.
 #[spacetimedb::reducer(client_connected)]
 pub fn identity_connected(ctx: &ReducerContext) -> Result<(), String> {
-    // NOTE: All seeders are now called in init_module only, not here
-    // This prevents duplicate inserts when clients reconnect to an existing database
-    // The seeders are idempotent but calling them on every client connection is wasteful
+    // An existing world receives faction content on its first connection after a schema upgrade.
+    use crate::faction_abilities::faction_tick;
+    if ctx.db.faction_tick().iter().next().is_none() {
+        crate::items::seed_items(ctx)?;
+        crate::items::seed_ranged_weapon_stats(ctx)?;
+        crate::crafting::seed_recipes(ctx)?;
+        crate::faction_abilities::init(ctx)?;
+    }
 
     // --- Track Active Connection ---
     let client_identity = ctx.sender();
@@ -1410,6 +1420,10 @@ pub fn identity_connected(ctx: &ReducerContext) -> Result<(), String> {
 
     crate::monument::repair_alpine_fire_entrance(ctx);
     crate::indoors::repair_world_spawns(ctx);
+    use crate::neutral_quests::neutral_npc;
+    if ctx.db.neutral_npc().count() < 3 {
+        crate::neutral_quests::seed(ctx);
+    }
 
     log::info!("[Connect] Tracking active connection for identity {:?} with connection ID {:?}", 
         client_identity, connection_id);

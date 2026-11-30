@@ -209,8 +209,13 @@ pub struct InventoryItem {
 #[spacetimedb::reducer]
 pub fn seed_items(ctx: &ReducerContext) -> Result<(), String> {
     let items = ctx.db.item_definition();
-    if items.iter().count() > 0 {
-        log::info!("Item definitions already seeded ({}). Skipping.", items.iter().count());
+    let existing_names: std::collections::HashSet<_> = items.iter().map(|def| def.name).collect();
+    if !existing_names.is_empty() {
+        for definition in items_database::factions::definitions() {
+            if !existing_names.contains(&definition.name) {
+                items.try_insert(definition).map_err(|error| error.to_string())?;
+            }
+        }
         return Ok(());
     }
 
@@ -250,7 +255,7 @@ pub fn seed_ranged_weapon_stats(ctx: &ReducerContext) -> Result<(), String> {
     // Makarov PM: Rapid fire, highest sustained DPS, burns expensive ammo
     //   - DPS: ~113 | Burst: 43 avg | Magazine-fed, ammo-hungry
     
-    let initial_ranged_stats = vec![
+    let mut initial_ranged_stats = vec![
         // TIER 1: Hunting Bow (Early Game)
         // THE "SKILL WEAPON" - Rewards practice and aggressive play
         // - Fast fire rate allows follow-up shots
@@ -369,6 +374,7 @@ pub fn seed_ranged_weapon_stats(ctx: &ReducerContext) -> Result<(), String> {
         },
     ];
 
+    initial_ranged_stats.extend(items_database::factions::ranged_stats());
     let mut seeded_count = 0;
     let mut updated_count = 0;
     
@@ -1744,4 +1750,4 @@ pub fn add_water_to_container(item: &mut InventoryItem, water_liters: f32, is_sa
 /// Remove water content from a water container (make it empty)
 pub fn clear_water_content(item: &mut InventoryItem) {
     item.item_data = None;
-} 
+}

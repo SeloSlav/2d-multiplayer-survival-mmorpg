@@ -6,6 +6,9 @@ import { combatCameraOffset } from '../presentation/world3d/combatCamera';
 import { evaluateGameCanvasPlacement } from '../placement/gameCanvasPlacement';
 import { isWebGpuWorldEnabled, subscribeWorldRenderer } from '../presentation/world3d/rendererRollout';
 import { renderGameCanvasUiFrame } from '../frame/renderGameCanvasUiFrame';
+import { factionSnapshot } from './factionWorld';
+import { easeScopeZoom, SCOPE_ZOOM } from '../presentation/scopeProjection';
+import { monumentJobsSnapshot } from './monumentJobs';
 import type { PresentationStatus } from '../presentation/world3d/visualContract';
 import type { DbConnection } from '../../generated';
 import type { FrameInfo, GameLoopMetrics, MutableRef, RuntimeFramePipeline, StateSetter } from '../types';
@@ -1502,6 +1505,9 @@ export class GameCanvasRuntimeHost {
   }
 
   stopInputRuntimeServices(): void {
+    this.inputRuntime.scopeHeld = false;
+    this.scopeZoom = 1;
+    this.lastScopeFrame = 0;
     this.inputRuntime.reset();
   }
 
@@ -1536,6 +1542,9 @@ export class GameCanvasRuntimeHost {
       return;
     }
     const frameStartMs = performance.now();
+    const elapsedMs = this.lastScopeFrame ? frameStartMs - this.lastScopeFrame : 0;
+    this.lastScopeFrame = frameStartMs;
+    this.scopeZoom = easeScopeZoom(this.scopeZoom, this.inputRuntime.scopeHeld ? SCOPE_ZOOM : 1, elapsedMs);
 
     if (this.frameBindings) {
       this.refreshLiveFramePose(this.frameBindings);
@@ -1564,13 +1573,21 @@ export class GameCanvasRuntimeHost {
       }
       const surface = this.worldPresentation;
       const refs = this.controllerRefsState;
-      const damageRefs=this.renderContext as {shakeOffsetXRef?:{current:number};shakeOffsetYRef?:{current:number}};
-      const presentationCamera=combatCameraOffset(refs.cameraOffsetRef.current,damageRefs.shakeOffsetXRef?.current??0,damageRefs.shakeOffsetYRef?.current??0);
+      const presentationCamera = this.getPresentationCamera(refs.cameraOffsetRef.current);
+      const factionWorld = factionSnapshot(this.renderContext.connection as DbConnection | null);
+      const neutralNpcs = monumentJobsSnapshot(this.renderContext.connection as DbConnection | null).npcs;
       const presented = surface.render({
         width: this.frameBindings.canvasWidth,
         height: this.frameBindings.canvasHeight,
         cameraOffset: presentationCamera,
-        tables: { ...this.sceneSnapshot, projectiles: this.sceneSnapshot.renderableProjectiles ?? this.sceneSnapshot.projectiles },
+        zoom: this.scopeZoom,
+        tables: {
+          ...this.sceneSnapshot,
+          projectiles: this.sceneSnapshot.renderableProjectiles ?? this.sceneSnapshot.projectiles,
+          factionDeployables: factionWorld.devices,
+          factionEffects: factionWorld.effects,
+          neutralNpcs,
+        },
         localPlayerId: options.localPlayerId,
         predictedPosition: refs.predictedPositionRef.current,
         facing: refs.localFacingDirectionRef.current,
@@ -1586,7 +1603,7 @@ export class GameCanvasRuntimeHost {
       });
       if (presented) {
         this.webGpuFramePresented = true;
-        renderGameCanvasUiFrame(this.renderContext, {frameStartMs, frameGapMs, world:surface.renderer.lastProfile, cameraOffset:presentationCamera, interactionHighlight:surface.renderer.interactionHighlight,
+        renderGameCanvasUiFrame(this.renderContext, {frameStartMs, frameGapMs, world:surface.renderer.lastProfile, cameraOffset:presentationCamera, zoom:this.scopeZoom, neutralNpcs, interactionHighlight:surface.renderer.interactionHighlight,
           occludes:(x,y)=>surface.renderer.shelterVisibility.occludes(x,y)});
         this.checkRenderPerformance(frameStartMs);
         return;
@@ -1597,10 +1614,14 @@ export class GameCanvasRuntimeHost {
     renderGameCanvasFrame({
       ...this.renderContext,
       renderAlpha,
+      scopeZoom: this.scopeZoom,
+      scopeCamera: this.scopeZoom === 1 ? undefined : this.getPresentationCamera(this.controllerRefsState.cameraOffsetRef.current),
     });
   }
 
   private worldPresentation: WebGpuWorldSurface | null = null;
+  private scopeZoom = 1;
+  private lastScopeFrame = 0;
   private unsubscribeWorldRenderer: (() => void) | null = null;
   private lastPresentationFrameStart = 0;
   private webGpuFramePresented = false;
@@ -1648,9 +1669,15 @@ export class GameCanvasRuntimeHost {
   }
 
   private refreshPointerFromFrameCamera(bindings: GameCanvasRuntimeFrameBindings): void {
-    const cameraOffset = bindings.cameraOffsetRef.current;
-    this.pointerRuntime.refreshWorldPosition(cameraOffset.x, cameraOffset.y);
+    const cameraOffset = this.scopeZoom === 1 ? bindings.cameraOffsetRef.current
+      : this.getPresentationCamera(bindings.cameraOffsetRef.current);
+    this.pointerRuntime.refreshWorldPosition(cameraOffset.x, cameraOffset.y, this.scopeZoom);
     this.controllerRefsState.worldMousePosRef.current = this.pointerRuntime.getSnapshot().worldMousePos;
+  }
+
+  private getPresentationCamera(camera: { x: number; y: number }) {
+    const damage = this.renderContext as { shakeOffsetXRef?: { current: number }; shakeOffsetYRef?: { current: number } } | null;
+    return combatCameraOffset(camera, damage?.shakeOffsetXRef?.current ?? 0, damage?.shakeOffsetYRef?.current ?? 0);
   }
 
   private getLiveWorldMousePosition(fallback: { x: number | null; y: number | null }): { x: number | null; y: number | null } {

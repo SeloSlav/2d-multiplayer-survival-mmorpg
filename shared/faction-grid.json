@@ -1,0 +1,838 @@
+{
+  "factionInvestment": 8000,
+  "factionReset": 5000,
+  "paths": [
+    {
+      "faction": "black-wolves",
+      "path": "Berserker",
+      "main": "#24272d",
+      "accent": "#de454e",
+      "style": "carbon",
+      "armor": [
+        "Red Silk Wolf Headscarf",
+        "Black Wolf Carbon Fiber Armor",
+        "Black Wolf Leg Guards",
+        "Black Wolf Gloves",
+        "Black Wolf Combat Boots"
+      ],
+      "nodes": [
+        {
+          "id": "riot-vest",
+          "name": "Riot Vest",
+          "cost": 1600,
+          "kind": "armor",
+          "description": "Light carbon-fiber assault armor with projectile protection and a movement bonus.",
+          "items": [
+            "Riot Vest",
+            "Red Silk Wolf Headscarf",
+            "Black Wolf Carbon Fiber Armor",
+            "Black Wolf Leg Guards",
+            "Black Wolf Gloves",
+            "Black Wolf Combat Boots"
+          ]
+        },
+        {
+          "id": "shock-pike",
+          "name": "Shock Pike",
+          "cost": 2400,
+          "kind": "melee",
+          "description": "Pike strikes briefly stun survivors and leave them slowed for 2 seconds.",
+          "items": [
+            "Shock Pike",
+            "Black Wolf Gunblade"
+          ]
+        },
+        {
+          "id": "slab-shield",
+          "name": "Slab Shield",
+          "cost": 3600,
+          "kind": "armor",
+          "description": "Back-slot riot shield with strong projectile protection at a movement cost.",
+          "items": [
+            "Slab Shield"
+          ]
+        },
+        {
+          "id": "flash-hammer",
+          "name": "Flash Hammer",
+          "cost": 5600,
+          "kind": "gun",
+          "description": "Fires flash rounds that disorient survivors near the point of impact.",
+          "items": [
+            "Flash Hammer",
+            "Flash Round"
+          ]
+        },
+        {
+          "id": "adrenal-surge",
+          "name": "Adrenal Surge",
+          "cost": 10000,
+          "kind": "ability",
+          "description": "Move 25% faster and deal 30% more melee damage for 5 seconds.",
+          "items": [],
+          "duration": 5,
+          "cooldown": 60
+        }
+      ]
+    },
+    {
+      "faction": "black-wolves",
+      "path": "Assassin",
+      "main": "#1d2027",
+      "accent": "#478dce",
+      "style": "carbon",
+      "armor": [
+        "Blue Silk Wolf Headscarf",
+        "Black Wolf Night Carbon Fiber Armor",
+        "Black Wolf Night Leg Guards",
+        "Black Wolf Night Gloves",
+        "Black Wolf Night Combat Boots"
+      ],
+      "nodes": [
+        {
+          "id": "combat-stims",
+          "name": "Combat Stims",
+          "cost": 1600,
+          "kind": "passive",
+          "description": "Passive. Move 10% faster on land.",
+          "items": [
+            "Blue Silk Wolf Headscarf",
+            "Black Wolf Night Carbon Fiber Armor",
+            "Black Wolf Night Leg Guards",
+            "Black Wolf Night Gloves",
+            "Black Wolf Night Combat Boots"
+          ]
+        },
+        {
+          "id": "suppressor-rig",
+          "name": "Suppressor Rig",
+          "cost": 2400,
+          "kind": "armor",
+          "description": "Back-slot rig that quiets footsteps and muffles firearm reports.",
+          "items": [
+            "Suppressor Rig"
+          ]
+        },
+        {
+          "id": "grav-boots",
+          "name": "Grav Boots",
+          "cost": 3600,
+          "kind": "armor",
+          "description": "Dodge 45% farther with a directional jump while wearing these boots.",
+          "items": [
+            "Grav Boots"
+          ]
+        },
+        {
+          "id": "field-interrogator",
+          "name": "Field Interrogator",
+          "cost": 5600,
+          "kind": "deployable",
+          "description": "Deploy an intelligence station that recovers Memory Shards from fiber and metal.",
+          "items": [
+            "Field Interrogator"
+          ]
+        },
+        {
+          "id": "armor-durability",
+          "name": "Armor Durability",
+          "cost": 10000,
+          "kind": "passive",
+          "description": "Passive. Equipped armor lasts 25% longer.",
+          "items": []
+        }
+      ]
+    },
+    {
+      "faction": "hive",
+      "path": "Industrialist",
+      "main": "#66502f",
+      "accent": "#e6ac43",
+      "style": "industrial",
+      "armor": [
+        "Hive Foundry Helm",
+        "Hive Foundry Jacket",
+        "Hive Foundry Leg Guards",
+        "Hive Foundry Gloves",
+        "Hive Foundry Boots"
+      ],
+      "nodes": [
+        {
+          "id": "spore-grain-vat",
+          "name": "Spore Grain Vat",
+          "cost": 1600,
+          "kind": "deployable",
+          "description": "Deploy a vat that converts plant fiber to cloth.",
+          "items": [
+            "Spore Grain Vat",
+            "Hive Foundry Helm",
+            "Hive Foundry Jacket",
+            "Hive Foundry Leg Guards",
+            "Hive Foundry Gloves",
+            "Hive Foundry Boots"
+          ]
+        },
+        {
+          "id": "slime-furnace",
+          "name": "Slime Furnace",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy a processor that converts animal fat to fuel.",
+          "items": [
+            "Slime Furnace"
+          ]
+        },
+        {
+          "id": "chameleon-harness",
+          "name": "Chameleon Harness",
+          "cost": 3600,
+          "kind": "armor",
+          "description": "Back-slot camouflage that reduces animal detection and quiets movement.",
+          "items": [
+            "Chameleon Harness"
+          ]
+        },
+        {
+          "id": "mealworm-factory",
+          "name": "Mealworm Factory",
+          "cost": 5600,
+          "kind": "deployable",
+          "description": "Deploy a compact farm that turns plant fiber into preserved protein rations.",
+          "items": [
+            "Mealworm Factory"
+          ]
+        },
+        {
+          "id": "crafting-speed-hive",
+          "name": "Crafting Speed",
+          "cost": 10000,
+          "kind": "passive",
+          "description": "Passive. Reduce crafting time by a further 20%.",
+          "items": []
+        }
+      ]
+    },
+    {
+      "faction": "hive",
+      "path": "Toxicologist",
+      "main": "#3c512c",
+      "accent": "#a8e55d",
+      "style": "hazmat",
+      "armor": [
+        "Hive Venom Helm",
+        "Hive Venom Jacket",
+        "Hive Venom Leg Guards",
+        "Hive Venom Gloves",
+        "Hive Venom Boots"
+      ],
+      "nodes": [
+        {
+          "id": "venom-knife",
+          "name": "Venom Knife",
+          "cost": 1600,
+          "kind": "melee",
+          "description": "A quick blade that poisons survivors on contact.",
+          "items": [
+            "Venom Knife",
+            "Hive Venom Helm",
+            "Hive Venom Jacket",
+            "Hive Venom Leg Guards",
+            "Hive Venom Gloves",
+            "Hive Venom Boots"
+          ]
+        },
+        {
+          "id": "poison-resistance",
+          "name": "Poison Resistance",
+          "cost": 2400,
+          "kind": "passive",
+          "description": "Passive. Take 15% less poison and venom damage.",
+          "items": []
+        },
+        {
+          "id": "acid-sprayer",
+          "name": "Acid Sprayer",
+          "cost": 3600,
+          "kind": "gun",
+          "description": "Short-range sprayer that partially bypasses armor and inflicts poison.",
+          "items": [
+            "Acid Sprayer",
+            "Acid Capsule"
+          ]
+        },
+        {
+          "id": "toxic-coating",
+          "name": "Toxic Coating",
+          "cost": 5600,
+          "kind": "passive",
+          "description": "Passive. Your projectile hits poison survivors.",
+          "items": []
+        },
+        {
+          "id": "toxic-bloom",
+          "name": "Toxic Bloom",
+          "cost": 10000,
+          "kind": "ability",
+          "description": "Release an 8-second mist that slows and poisons nearby enemies.",
+          "items": [],
+          "duration": 8,
+          "cooldown": 60
+        }
+      ]
+    },
+    {
+      "faction": "university",
+      "path": "Engineer",
+      "main": "#324953",
+      "accent": "#58c0dd",
+      "style": "tech",
+      "armor": [
+        "University Alloy Helm",
+        "University Alloy Jacket",
+        "University Alloy Leg Guards",
+        "University Alloy Gloves",
+        "University Alloy Boots"
+      ],
+      "nodes": [
+        {
+          "id": "auto-turret",
+          "name": "Auto-Turret",
+          "cost": 1600,
+          "kind": "deployable",
+          "description": "Deploy a sentry and load it with 9x18mm rounds. It targets hostile wildlife and enemy survivors.",
+          "items": [
+            "Auto-Turret",
+            "University Alloy Helm",
+            "University Alloy Jacket",
+            "University Alloy Leg Guards",
+            "University Alloy Gloves",
+            "University Alloy Boots"
+          ]
+        },
+        {
+          "id": "scanner-drone",
+          "name": "Scanner Drone",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy a scanner. Interact with it to locate nearby ore and harvestable plants.",
+          "items": [
+            "Scanner Drone"
+          ]
+        },
+        {
+          "id": "repair-swarm",
+          "name": "Repair Swarm",
+          "cost": 3600,
+          "kind": "deployable",
+          "description": "Deploy maintenance bots. Feed them metal to repair your nearby structures.",
+          "items": [
+            "Repair Swarm"
+          ]
+        },
+        {
+          "id": "stabilizer-field",
+          "name": "Stabilizer Field",
+          "cost": 5600,
+          "kind": "deployable",
+          "description": "Deploy a field that softens environmental damage for nearby allies.",
+          "items": [
+            "Stabilizer Field"
+          ]
+        },
+        {
+          "id": "fabricator-burst",
+          "name": "Fabricator Burst",
+          "cost": 10000,
+          "kind": "ability",
+          "description": "Prime your next craft to finish immediately. The charge expires after 30 seconds.",
+          "items": [],
+          "duration": 30,
+          "cooldown": 60
+        }
+      ]
+    },
+    {
+      "faction": "university",
+      "path": "Scholar",
+      "main": "#47576e",
+      "accent": "#e7d8b8",
+      "style": "field",
+      "armor": [
+        "University Archive Field Cap",
+        "University Archive Jacket",
+        "University Archive Leg Guards",
+        "University Archive Gloves",
+        "University Archive Boots"
+      ],
+      "nodes": [
+        {
+          "id": "logic-furnace",
+          "name": "Logic Furnace",
+          "cost": 1600,
+          "kind": "deployable",
+          "description": "Deploy a processor that refines Metal Ore into Metal Fragments.",
+          "items": [
+            "Logic Furnace",
+            "University Archive Field Cap",
+            "University Archive Jacket",
+            "University Archive Leg Guards",
+            "University Archive Gloves",
+            "University Archive Boots"
+          ]
+        },
+        {
+          "id": "bioprinter-table",
+          "name": "Bioprinter Table",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy a station that turns cooked meat and plant fiber into preserved rations.",
+          "items": [
+            "Bioprinter Table"
+          ]
+        },
+        {
+          "id": "geneforge-vat",
+          "name": "GeneForge Vat",
+          "cost": 3600,
+          "kind": "deployable",
+          "description": "Deploy a station that makes Med Kits from cloth, plant fiber, and tallow.",
+          "items": [
+            "GeneForge Vat"
+          ]
+        },
+        {
+          "id": "mining-yield-ii",
+          "name": "Mining Efficiency II",
+          "cost": 5600,
+          "kind": "passive",
+          "description": "Passive. Gather 35% more wood and stone with suitable tools. Supersedes Mining Efficiency.",
+          "items": []
+        },
+        {
+          "id": "crafting-speed-uni",
+          "name": "Crafting Speed",
+          "cost": 10000,
+          "kind": "passive",
+          "description": "Passive. Reduce crafting time by a further 25%.",
+          "items": []
+        }
+      ]
+    },
+    {
+      "faction": "data-angels",
+      "path": "Netrunner",
+      "main": "#3c2c56",
+      "accent": "#e290f2",
+      "style": "tech",
+      "armor": [
+        "Angel Circuit Helm",
+        "Angel Circuit Jacket",
+        "Angel Circuit Leg Guards",
+        "Angel Circuit Gloves",
+        "Angel Circuit Boots"
+      ],
+      "nodes": [
+        {
+          "id": "jammer-tower",
+          "name": "Jammer Tower",
+          "cost": 1600,
+          "kind": "deployable",
+          "description": "Deploy a tower that jams nearby hostile faction and tallow sentries.",
+          "items": [
+            "Jammer Tower",
+            "Angel Circuit Helm",
+            "Angel Circuit Jacket",
+            "Angel Circuit Leg Guards",
+            "Angel Circuit Gloves",
+            "Angel Circuit Boots"
+          ]
+        },
+        {
+          "id": "ghost-uplink",
+          "name": "Ghost Uplink",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy a relay that restocks a nearby allied faction sentry with your carried ammunition.",
+          "items": [
+            "Ghost Uplink"
+          ]
+        },
+        {
+          "id": "neurochef-decryptor",
+          "name": "Neurochef Decryptor",
+          "cost": 3600,
+          "kind": "tool",
+          "description": "Use from the hotbar near a rival faction device to disable it temporarily.",
+          "items": [
+            "Neurochef Decryptor"
+          ]
+        },
+        {
+          "id": "drone-hijack",
+          "name": "Hijack Pulse",
+          "cost": 5600,
+          "kind": "ability",
+          "description": "Redirect the nearest hostile faction turret for 12 seconds.",
+          "items": [],
+          "duration": 12,
+          "cooldown": 60
+        },
+        {
+          "id": "hacking-speed",
+          "name": "Hacking Speed",
+          "cost": 10000,
+          "kind": "passive",
+          "description": "Passive. Decryptor and Hijack Pulse effects recover 25% faster.",
+          "items": []
+        }
+      ]
+    },
+    {
+      "faction": "data-angels",
+      "path": "Phantom",
+      "main": "#2b354c",
+      "accent": "#9d84fa",
+      "style": "stealth",
+      "armor": [
+        "Angel Phantom Helm",
+        "Angel Phantom Jacket",
+        "Angel Phantom Leg Guards",
+        "Angel Phantom Gloves",
+        "Angel Phantom Boots"
+      ],
+      "nodes": [
+        {
+          "id": "backdoor-cloak",
+          "name": "Backdoor Cloak",
+          "cost": 1600,
+          "kind": "armor",
+          "description": "Wear it in your back slot. Use the bound talent to vanish for 5 seconds or until you attack.",
+          "items": [
+            "Backdoor Cloak",
+            "Angel Phantom Helm",
+            "Angel Phantom Jacket",
+            "Angel Phantom Leg Guards",
+            "Angel Phantom Gloves",
+            "Angel Phantom Boots"
+          ],
+          "duration": 5,
+          "cooldown": 35
+        },
+        {
+          "id": "signal-scrubber",
+          "name": "Signal Scrubber",
+          "cost": 2400,
+          "kind": "tool",
+          "description": "Use from the hotbar to shake automated faction targeting for 12 seconds.",
+          "items": [
+            "Signal Scrubber"
+          ]
+        },
+        {
+          "id": "memory-leech",
+          "name": "Memory Leech",
+          "cost": 3600,
+          "kind": "passive",
+          "description": "Passive. Recover Memory Shards when you defeat an enemy survivor.",
+          "items": []
+        },
+        {
+          "id": "movement-speed-da",
+          "name": "Movement Speed",
+          "cost": 5600,
+          "kind": "passive",
+          "description": "Passive. Move 18% faster on land.",
+          "items": []
+        },
+        {
+          "id": "overclock",
+          "name": "Overclock",
+          "cost": 10000,
+          "kind": "ability",
+          "description": "Disappear from automated targeting for 10 seconds.",
+          "items": [],
+          "duration": 10,
+          "cooldown": 60
+        }
+      ]
+    },
+    {
+      "faction": "battalion",
+      "path": "Colonel",
+      "main": "#425042",
+      "accent": "#d2ad71",
+      "style": "heavy",
+      "armor": [
+        "Battalion Bastion Helm",
+        "Battalion Bastion Jacket",
+        "Battalion Bastion Leg Guards",
+        "Battalion Bastion Gloves",
+        "Battalion Bastion Boots"
+      ],
+      "nodes": [
+        {
+          "id": "battalion-smg",
+          "name": "Battalion SMG",
+          "cost": 1600,
+          "kind": "gun",
+          "description": "Automatic 9x18mm fire with steady handling and a 24-round magazine.",
+          "items": [
+            "Battalion SMG",
+            "Battalion Bastion Helm",
+            "Battalion Bastion Jacket",
+            "Battalion Bastion Leg Guards",
+            "Battalion Bastion Gloves",
+            "Battalion Bastion Boots"
+          ]
+        },
+        {
+          "id": "mortar-nest",
+          "name": "Mortar Nest",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy a fire-support platform. Carry a Mortar Shell and aim 135–630 px from the nest.",
+          "items": [
+            "Mortar Nest",
+            "Mortar Shell"
+          ]
+        },
+        {
+          "id": "fragment-armor",
+          "name": "Fragment Armor",
+          "cost": 3600,
+          "kind": "armor",
+          "description": "Heavy torso armor with strong blunt and blast protection.",
+          "items": [
+            "Fragment Armor"
+          ]
+        },
+        {
+          "id": "ammo-press",
+          "name": "Military Ammo Press",
+          "cost": 5600,
+          "kind": "deployable",
+          "description": "Deploy a press that makes Battalion Match Rounds.",
+          "items": [
+            "Military Ammo Press",
+            "Battalion Match Round"
+          ]
+        },
+        {
+          "id": "ranged-damage",
+          "name": "Ranged Damage",
+          "cost": 10000,
+          "kind": "passive",
+          "description": "Passive. Your ranged weapons deal 25% more projectile damage.",
+          "items": []
+        }
+      ]
+    },
+    {
+      "faction": "battalion",
+      "path": "Tactician",
+      "main": "#666346",
+      "accent": "#bbc986",
+      "style": "field",
+      "armor": [
+        "Battalion Recon Field Cap",
+        "Battalion Recon Jacket",
+        "Battalion Recon Leg Guards",
+        "Battalion Recon Gloves",
+        "Battalion Recon Boots"
+      ],
+      "nodes": [
+        {
+          "id": "tactical-optics",
+          "name": "Tactical Optics",
+          "cost": 1600,
+          "kind": "passive",
+          "description": "Passive. Ranged weapons reach 25% farther and have tighter spread.",
+          "items": [
+            "Battalion Recon Field Cap",
+            "Battalion Recon Jacket",
+            "Battalion Recon Leg Guards",
+            "Battalion Recon Gloves",
+            "Battalion Recon Boots"
+          ]
+        },
+        {
+          "id": "supply-cache",
+          "name": "Supply Cache",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy a field station to assemble ammunition and bandage bundles.",
+          "items": [
+            "Supply Cache"
+          ]
+        },
+        {
+          "id": "field-ration-kit",
+          "name": "Field Ration Kit",
+          "cost": 3600,
+          "kind": "food",
+          "description": "Preserved field meal. Restores hunger and thirst.",
+          "items": [
+            "Field Ration Kit"
+          ]
+        },
+        {
+          "id": "max-hp",
+          "name": "Max HP",
+          "cost": 5600,
+          "kind": "passive",
+          "description": "Passive. Maximum health increases by 20.",
+          "items": []
+        },
+        {
+          "id": "rally-cry",
+          "name": "Rally Cry",
+          "cost": 10000,
+          "kind": "ability",
+          "description": "For 20 seconds, nearby allies and you reload 25% faster and have 20% lower recoil.",
+          "items": [],
+          "duration": 20,
+          "cooldown": 60
+        }
+      ]
+    },
+    {
+      "faction": "admiralty",
+      "path": "Captain",
+      "main": "#264d60",
+      "accent": "#72d4d8",
+      "style": "naval",
+      "armor": [
+        "Admiralty Deck Field Cap",
+        "Admiralty Deck Jacket",
+        "Admiralty Deck Leg Guards",
+        "Admiralty Deck Gloves",
+        "Admiralty Deck Boots"
+      ],
+      "nodes": [
+        {
+          "id": "tide-beacon",
+          "name": "Tide Beacon",
+          "cost": 1600,
+          "kind": "deployable",
+          "description": "Deploy on the coast. Registers a personal respawn point.",
+          "items": [
+            "Tide Beacon",
+            "Admiralty Deck Field Cap",
+            "Admiralty Deck Jacket",
+            "Admiralty Deck Leg Guards",
+            "Admiralty Deck Gloves",
+            "Admiralty Deck Boots"
+          ]
+        },
+        {
+          "id": "storm-sail-raft",
+          "name": "Storm Sail Raft",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Place in shallow water and interact to ride it toward the selected point.",
+          "items": [
+            "Storm Sail Raft"
+          ]
+        },
+        {
+          "id": "net-cannon",
+          "name": "Net Cannon",
+          "cost": 3600,
+          "kind": "gun",
+          "description": "Fires reef nets that slow survivors. Nets that land in fishable water catch a fish.",
+          "items": [
+            "Net Cannon",
+            "Reef Net"
+          ]
+        },
+        {
+          "id": "luminous-buoy",
+          "name": "Luminous Buoy",
+          "cost": 5600,
+          "kind": "deployable",
+          "description": "Place in shallow water to mark and illuminate your coastal route.",
+          "items": [
+            "Luminous Buoy"
+          ]
+        },
+        {
+          "id": "naval-command",
+          "name": "Naval Command",
+          "cost": 10000,
+          "kind": "passive",
+          "description": "Passive. You and nearby allies gain faster swimming and immunity to cold while in water.",
+          "items": []
+        }
+      ]
+    },
+    {
+      "faction": "admiralty",
+      "path": "Storm Caller",
+      "main": "#384356",
+      "accent": "#b6dbed",
+      "style": "weather",
+      "armor": [
+        "Admiralty Storm Helm",
+        "Admiralty Storm Jacket",
+        "Admiralty Storm Leg Guards",
+        "Admiralty Storm Gloves",
+        "Admiralty Storm Boots"
+      ],
+      "nodes": [
+        {
+          "id": "saltwater-desal",
+          "name": "Saltwater Desal",
+          "cost": 1600,
+          "kind": "deployable",
+          "description": "Place on the coast to refill a carried water container with fresh water.",
+          "items": [
+            "Saltwater Desal",
+            "Admiralty Storm Helm",
+            "Admiralty Storm Jacket",
+            "Admiralty Storm Leg Guards",
+            "Admiralty Storm Gloves",
+            "Admiralty Storm Boots"
+          ]
+        },
+        {
+          "id": "weathercock-tower",
+          "name": "Weathercock Tower",
+          "cost": 2400,
+          "kind": "deployable",
+          "description": "Deploy to create local rain and boost crop yields nearby.",
+          "items": [
+            "Weathercock Tower"
+          ]
+        },
+        {
+          "id": "weather-resistance",
+          "name": "Weather Resistance",
+          "cost": 3600,
+          "kind": "passive",
+          "description": "Passive. Take 15% less weather and environmental damage.",
+          "items": []
+        },
+        {
+          "id": "tide-gauge",
+          "name": "Tide Gauge",
+          "cost": 5600,
+          "kind": "deployable",
+          "description": "Deploy beside crops to keep them growing through unfavorable weather.",
+          "items": [
+            "Tide Gauge"
+          ]
+        },
+        {
+          "id": "tempest-call",
+          "name": "Tempest Call",
+          "cost": 10000,
+          "kind": "ability",
+          "description": "Create a 10-second storm that shocks enemies and damages nearby growing crops.",
+          "items": [],
+          "duration": 10,
+          "cooldown": 90
+        }
+      ]
+    }
+  ]
+}

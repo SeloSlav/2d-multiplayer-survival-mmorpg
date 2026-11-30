@@ -3,6 +3,7 @@ import type { Dispatch, SetStateAction } from 'react';
 import type { MenuType } from '../../components/GameMenu';
 import type { GameUIContextValue, InterfaceView } from '../../contexts/GameUIContext';
 import { useEngineUiState } from './useEngineStoreState';
+import { monumentDialogueOpen } from '../runtime/monumentJobs';
 import type { AlkTab, LocalBubble, SovaLoadingState, SovaMessageAdder } from '../../hooks/useGameScreenSessionUi';
 
 interface UseGameplaySessionRuntimeOptions {
@@ -191,6 +192,7 @@ export function useGameplaySessionRuntime({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (monumentDialogueOpen()) return;
       if (event.key === 'Escape') {
         if (currentMenu === null) {
           setCurrentMenu('main');

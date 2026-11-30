@@ -855,7 +855,8 @@ pub fn fire_projectile(
     // Get weapon stats for magazine capacity and fire rate
     let weapon_stats_for_magazine = ctx.db.ranged_weapon_stats().item_name().find(&item_def.name);
     let magazine_capacity = weapon_stats_for_magazine.as_ref().map(|s| s.magazine_capacity).unwrap_or(0);
-    let magazine_reload_time_secs = weapon_stats_for_magazine.as_ref().map(|s| s.magazine_reload_time_secs).unwrap_or(0.0);
+    let magazine_reload_time_secs = weapon_stats_for_magazine.as_ref().map(|s| s.magazine_reload_time_secs).unwrap_or(0.0)
+        * crate::faction_abilities::reload_multiplier(ctx, player_id);
 
     // --- Check if currently reloading (reload cooldown in progress) ---
     // Prevents firing during magazine reload animation
@@ -1086,14 +1087,29 @@ pub fn fire_projectile(
     let uses_3d = item_def.name != "Grenade" && item_def.name != "Flare";
     let (bottom, _) = player_vertical_bounds(ctx, &player, ctx.timestamp);
     let launch_height = bottom + if player.is_crouching { 36.0 } else { 50.0 };
-    let aim = if uses_3d { auto_aim_target(ctx, player_id, target_world_x, target_world_y, launch_height) }
+    let mut aim = if uses_3d { auto_aim_target(ctx, player_id, target_world_x, target_world_y, launch_height) }
         else { crate::projectile_geometry::Point3 { x: target_world_x, y: target_world_y, height: 0.0 } };
+    let optics = crate::memory_grid::player_has_node(ctx, player_id, "tactical-optics");
+    if optics || crate::faction_grid::item_node(&item_def.name).is_some() {
+        let spread = (1.0 - weapon_stats.accuracy) * 0.21
+            * if optics { 0.65 } else { 1.0 }
+            * if crate::faction_abilities::active(ctx, player_id, "rally-buff") { 0.8 } else { 1.0 };
+        let sway = ctx.rng().gen_range(-1.0..=1.0) * spread;
+        let (sin, cos) = sway.sin_cos();
+        let (dx, dy) = (aim.x - spawn_x, aim.y - spawn_y);
+        aim.x = spawn_x + dx * cos - dy * sin;
+        aim.y = spawn_y + dx * sin + dy * cos;
+    }
     let delta_x = aim.x - spawn_x;
     let delta_y = aim.y - spawn_y;
     
     // Apply ammunition-specific speed modifications
     let mut v0 = weapon_stats.projectile_speed;
-    let mut max_range = weapon_stats.weapon_range;
+    let max_range = if item_def.name == "Net Cannon" {
+        weapon_stats.weapon_range.min(delta_x.hypot(delta_y).max(45.0))
+    } else {
+        weapon_stats.weapon_range
+    } * if optics { 1.25 } else { 1.0 };
     
     // Hollow Reed Arrows: +25% speed (lighter, more aerodynamic)
     // Applies to both bows and crossbows - only the physics differ, not ammo compatibility
@@ -1127,7 +1143,7 @@ pub fn fire_projectile(
         final_vy = delta_y / time_to_target;
         
         log::info!("{} fired: straight-line trajectory. Distance: {:.1}, Time: {:.3}s", item_def.name, distance, time_to_target);
-    } else if item_def.name == "Makarov PM" || item_def.name == "PP-91 KEDR" {
+    } else if crate::faction_grid::uses_firearm_ammo(&item_def.name) {
         // Firearms use fast arc physics - very fast projectile with reduced gravity (0.15 multiplier)
         let firearm_gravity = g * PROJECTILE_FIREARM_GRAVITY_MULTIPLIER;
         let distance = distance_sq.sqrt();
@@ -1229,7 +1245,11 @@ pub fn fire_projectile(
 
 
     // Create projectile using validated spawn position
-    let gravity_height = if item_def.name == "Makarov PM" || item_def.name == "PP-91 KEDR" { 0.0 } else { 240.0 };
+    crate::faction_abilities::break_cloak(ctx, player_id);
+    if item_def.name == "Black Wolf Gunblade" {
+        crate::faction_abilities::remove_effect(ctx, player_id, "gunblade-slash");
+    }
+    let gravity_height = if crate::faction_grid::uses_firearm_ammo(&item_def.name) || item_def.name == "Net Cannon" { 0.0 } else { 240.0 };
     let vertical_velocity = if uses_3d {
         let travel_time = distance_sq.sqrt() / v0;
         (aim.height - launch_height) / travel_time + 0.5 * gravity_height * travel_time
@@ -1258,10 +1278,15 @@ pub fn fire_projectile(
         sound_events::emit_shoot_crossbow_sound(ctx, spawn_x, spawn_y, player_id);
     } else if item_def.name == "Hunting Bow" {
         sound_events::emit_shoot_bow_sound(ctx, spawn_x, spawn_y, player_id);
-    } else if item_def.name == "Makarov PM" || item_def.name == "PP-91 KEDR" {
-        sound_events::emit_shoot_pistol_sound(ctx, spawn_x, spawn_y, player_id);
-    } else if item_def.name == "Reed Harpoon Gun" {
-        // Use crossbow sound as placeholder for harpoon gun (mechanical projectile)
+    } else if crate::faction_grid::uses_firearm_ammo(&item_def.name) || item_def.name == "Flash Hammer" {
+        if crate::faction_grid::wearing(ctx, player_id, "Suppressor Rig") {
+            let _ = sound_events::emit_sound_at_position_with_distance(
+                ctx, sound_events::SoundType::ShootPistol, spawn_x, spawn_y, 0.45, 330.0, player_id,
+            );
+        } else {
+            sound_events::emit_shoot_pistol_sound(ctx, spawn_x, spawn_y, player_id);
+        }
+    } else if crate::faction_grid::is_amphibious_weapon(&item_def.name) || item_def.name == "Acid Sprayer" {
         sound_events::emit_shoot_crossbow_sound(ctx, spawn_x, spawn_y, player_id);
     } else if item_def.name == "Grenade" || item_def.name == "Flare" {
         sound_events::emit_item_thrown_sound(ctx, spawn_x, spawn_y, player_id);
@@ -1483,6 +1508,7 @@ fn apply_projectile_venom_effect(
 
 // --- NEW HELPER FUNCTION FOR DAMAGE CALCULATION ---
 fn calculate_projectile_damage(
+    ctx: &ReducerContext,
     weapon_item_def: &crate::items::ItemDefinition,
     ammo_item_def: &crate::items::ItemDefinition,
     projectile: &Projectile,
@@ -1522,7 +1548,12 @@ fn calculate_projectile_damage(
         // Hollow Reed Arrows: Subtract ammo damage from weapon damage due to light construction
         (weapon_damage - ammo_damage).max(1.0) // Minimum 1 damage
     } else {
-        weapon_damage + ammo_damage
+        let damage = weapon_damage + ammo_damage;
+        if projectile.source_type == PROJECTILE_SOURCE_PLAYER && crate::memory_grid::player_has_node(ctx, projectile.owner_id, "ranged-damage") {
+            damage * 1.25
+        } else {
+            damage
+        }
     }
 }
 // --- END NEW HELPER FUNCTION ---
@@ -1831,7 +1862,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
             // Apply damage to the door
             if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                 if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                    let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                    let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
                     
                     if final_damage > 0.0 {
                         match crate::door::damage_door(
@@ -1886,7 +1917,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
             // Apply damage to the fence
             if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                 if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                    let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                    let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
                     
                     if final_damage > 0.0 {
                         match crate::fence::damage_fence(
@@ -1941,7 +1972,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
             // Apply damage to the wall before handling the projectile
             if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                 if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                    let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                    let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                     if final_damage > 0.0 {
                         match crate::building::damage_wall(
@@ -2056,7 +2087,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                             // Apply damage to the shelter before handling the projectile
                 if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                     if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                        let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                        let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                     if final_damage > 0.0 {
                         match crate::shelter::damage_shelter(
@@ -2410,7 +2441,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                 // Apply damage using existing combat system
                 if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                     if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                        let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                        let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                         if final_damage > 0.0 {
                             match combat::damage_campfire(ctx, projectile.owner_id, campfire.id, final_damage, current_time, &mut rng) {
@@ -2487,7 +2518,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_wooden_storage_box(ctx, projectile.owner_id, storage_box.id, final_damage, current_time, &mut rng) {
@@ -2558,7 +2589,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_stash(ctx, projectile.owner_id, stash.id, final_damage, current_time, &mut rng) {
@@ -2625,7 +2656,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_sleeping_bag(ctx, projectile.owner_id, sleeping_bag.id, final_damage, current_time, &mut rng) {
@@ -2714,7 +2745,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing barrel combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match crate::barrel::damage_barrel(ctx, projectile.owner_id, barrel.id, final_damage, current_time, &mut rng) {
@@ -2784,7 +2815,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_player_corpse(ctx, projectile.owner_id, corpse.id, final_damage, &weapon_item_def, current_time, &mut rng) {
@@ -2850,7 +2881,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_rain_collector(ctx, projectile.owner_id, rain_collector.id, final_damage, current_time, &mut rng) {
@@ -2919,7 +2950,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_furnace(ctx, projectile.owner_id, furnace.id, final_damage, current_time, &mut rng) {
@@ -2987,7 +3018,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_lantern(ctx, projectile.owner_id, lantern.id, final_damage, current_time, &mut rng) {
@@ -3048,7 +3079,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match crate::homestead_hearth::damage_hearth(ctx, projectile.owner_id, hearth.id, final_damage, current_time) {
@@ -3129,7 +3160,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
                             let final_damage =
-                                calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                                calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
                             if final_damage > 0.0 {
                                 match combat::damage_turret(
                                     ctx,
@@ -3206,7 +3237,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
                             let final_damage =
-                                calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                                calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
                             if final_damage > 0.0 {
                                 match combat::damage_barbecue(
                                     ctx,
@@ -3275,7 +3306,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                     // Apply damage using existing combat system
                     if let Some(weapon_item_def) = weapon_item_def_cached.as_ref() {
                         if let Some(ammo_item_def) = ammo_item_def_cached.as_ref() {
-                            let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                            let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                             if final_damage > 0.0 {
                                 match combat::damage_animal_corpse(ctx, projectile.owner_id, animal_corpse.id, final_damage, &weapon_item_def, current_time, &mut rng) {
@@ -3436,7 +3467,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                 };
 
                 // Calculate damage using the centralized helper function
-                let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                 log::info!("Projectile damage to wild animal: Weapon '{}' + Ammo '{}' = {:.1} total damage",
                          weapon_item_def.name, ammo_item_def.name, final_damage);
@@ -3744,7 +3775,7 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                 // <<< END SAFE ZONE CHECK >>>
 
                 // Calculate damage using the centralized helper function
-                let final_damage = calculate_projectile_damage(&weapon_item_def, &ammo_item_def, &projectile, &mut rng);
+                let final_damage = calculate_projectile_damage(ctx, &weapon_item_def, &ammo_item_def, &projectile, &mut rng);
 
                 log::info!("Projectile damage calculation: Weapon '{}' + Ammo '{}' = {:.1} total damage",
                          weapon_item_def.name, ammo_item_def.name, final_damage);
@@ -3754,6 +3785,9 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
                 match combat::damage_player(ctx, projectile.owner_id, player_to_check.identity, final_damage, &weapon_item_def, current_time) {
                     Ok(attack_result) => {
                         if attack_result.hit {
+                            if projectile.source_type == PROJECTILE_SOURCE_PLAYER {
+                                crate::faction_abilities::hit_effect(ctx, projectile.owner_id, player_to_check.identity, &weapon_item_def.name, true);
+                            }
                             log::info!("Projectile from {:?} (weapon: {} + ammo: {}) dealt {:.1} damage to player {:?}.", 
                                      projectile.owner_id, weapon_item_def.name, ammo_item_def.name, final_damage, player_to_check.identity);
                             
@@ -4007,6 +4041,22 @@ pub fn update_projectiles(ctx: &ReducerContext, _args: ProjectileUpdateSchedule)
     }
 
     for resolution in &pending_resolutions {
+        if let Some(projectile) = ctx.db.projectile().id().find(&resolution.projectile_id)
+            .filter(|p| p.source_type == PROJECTILE_SOURCE_PLAYER) {
+            if let Some(weapon) = item_defs_table.id().find(projectile.item_def_id) {
+                let at = (resolution.pos_x, resolution.pos_y);
+                if weapon.name == "Flash Hammer" {
+                    crate::faction_abilities::flash_impact(ctx, projectile.owner_id, at);
+                } else if weapon.name == "Net Cannon" && matches!(resolution.target_kind, ProjectileResolvedTargetKind::World)
+                    && crate::fishing::is_water_tile(ctx, at.0, at.1) {
+                    let catches = crate::fishing::generate_fishing_loot(ctx, at.0, at.1, projectile.owner_id);
+                    if let Some(fish) = catches.iter().find_map(|name| crate::faction_grid::faction_item(ctx, name)
+                        .filter(|def| def.category == crate::items::ItemCategory::Consumable && def.name.starts_with("Raw "))) {
+                        let _ = dropped_item::create_dropped_item_entity(ctx, fish.id, 1, at.0, at.1);
+                    }
+                }
+            }
+        }
         let reason = if broken_projectiles.contains(&resolution.projectile_id) {
             ProjectileResolvedReason::Broken
         } else {

@@ -245,7 +245,7 @@ pub fn apply_item_effects_and_consume(
         
         // Brews restore ALL stats to MAX (this is what justifies the long brew time)
         log::info!("[EffectsHelper] 🍲 Applying MAX stat restoration from brew '{}'", item_def.name);
-        player_to_update.health = MAX_HEALTH_VALUE;
+        player_to_update.health = crate::faction_abilities::max_health(ctx, player_to_update.identity);
         player_to_update.hunger = MAX_HUNGER_VALUE;
         player_to_update.thirst = MAX_THIRST_VALUE;
         // Don't max warmth - let the player still need fire/shelter for warmth
@@ -483,7 +483,7 @@ fn apply_instant_effects_for_helper(ctx: &ReducerContext, item_def: &ItemDefinit
             }
             
             let old_val = player.health;
-            player.health = (player.health + health_gain).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+            player.health = (player.health + health_gain).clamp(MIN_STAT_VALUE, crate::faction_abilities::max_health(ctx, player.identity));
             if player.health != old_val { *stat_changed = true; }
         }
     }

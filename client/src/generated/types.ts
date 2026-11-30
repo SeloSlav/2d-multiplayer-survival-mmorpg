@@ -1072,6 +1072,44 @@ export const ExplosiveType = __t.enum("ExplosiveType", {
 });
 export type ExplosiveType = __Infer<typeof ExplosiveType>;
 
+export const FactionDeployable = __t.object("FactionDeployable", {
+  id: __t.u64(),
+  owner: __t.identity(),
+  name: __t.string(),
+  posX: __t.f32(),
+  posY: __t.f32(),
+  chunkIndex: __t.u32(),
+  readyAt: __t.timestamp(),
+  offlineUntil: __t.timestamp(),
+  redirectedTo: __t.option(__t.identity()),
+  ammunition: __t.u32(),
+});
+export type FactionDeployable = __Infer<typeof FactionDeployable>;
+
+export const FactionEffect = __t.object("FactionEffect", {
+  key: __t.string(),
+  playerId: __t.identity(),
+  kind: __t.string(),
+  activeUntil: __t.timestamp(),
+  readyAt: __t.timestamp(),
+  posX: __t.f32(),
+  posY: __t.f32(),
+});
+export type FactionEffect = __Infer<typeof FactionEffect>;
+
+export const FactionReport = __t.object("FactionReport", {
+  playerId: __t.identity(),
+  text: __t.string(),
+  at: __t.timestamp(),
+});
+export type FactionReport = __Infer<typeof FactionReport>;
+
+export const FactionTick = __t.object("FactionTick", {
+  id: __t.u64(),
+  scheduledAt: __t.scheduleAt(),
+});
+export type FactionTick = __Infer<typeof FactionTick>;
+
 export const Fence = __t.object("Fence", {
   id: __t.u64(),
   ownerId: __t.identity(),
@@ -1940,6 +1978,21 @@ export const MinimapCache = __t.object("MinimapCache", {
 });
 export type MinimapCache = __Infer<typeof MinimapCache>;
 
+export const MonumentJob = __t.object("MonumentJob", {
+  id: __t.string(),
+  title: __t.string(),
+  brief: __t.string(),
+  requirement: __t.string(),
+  get objective() {
+    return QuestObjectiveType;
+  },
+  target: __t.option(__t.string()),
+  count: __t.u32(),
+  xp: __t.u64(),
+  shards: __t.u64(),
+});
+export type MonumentJob = __Infer<typeof MonumentJob>;
+
 export const MonumentPart = __t.object("MonumentPart", {
   id: __t.u64(),
   get monumentType() {
@@ -1976,6 +2029,30 @@ export const MovementPattern = __t.enum("MovementPattern", {
   FigureEight: __t.unit(),
 });
 export type MovementPattern = __Infer<typeof MovementPattern>;
+
+export const NeutralNpc = __t.object("NeutralNpc", {
+  id: __t.string(),
+  name: __t.string(),
+  role: __t.string(),
+  landmark: __t.string(),
+  greeting: __t.string(),
+  posX: __t.f32(),
+  posY: __t.f32(),
+  get jobs() {
+    return __t.array(MonumentJob);
+  },
+});
+export type NeutralNpc = __Infer<typeof NeutralNpc>;
+
+export const NeutralQuestProgress = __t.object("NeutralQuestProgress", {
+  id: __t.string(),
+  playerId: __t.identity(),
+  npcId: __t.string(),
+  jobId: __t.string(),
+  count: __t.u32(),
+  claimed: __t.bool(),
+});
+export type NeutralQuestProgress = __Infer<typeof NeutralQuestProgress>;
 
 // The tagged union or sum type for the algebraic type `ObjectiveLogic`.
 export const ObjectiveLogic = __t.enum("ObjectiveLogic", {

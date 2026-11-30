@@ -1,0 +1,86 @@
+.monument-contact-prompt,
+.monument-dialogue {
+  color: #e6f4f1;
+  font: 14px/1.5 system-ui, sans-serif;
+  background: #101c20;
+  border: 1px solid #65ad9e;
+  box-shadow: 0 8px 36px #000b;
+}
+
+.monument-contact-prompt {
+  position: absolute;
+  z-index: 18;
+  left: 50%;
+  bottom: max(115px, 17%);
+  transform: translateX(-50%);
+  border-radius: 6px;
+  padding: 8px 12px;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+
+.monument-contact-prompt kbd {
+  display: inline-block;
+  border-radius: 3px;
+  padding: 0 5px;
+  margin-right: 5px;
+  background: #254842;
+}
+
+.monument-dialogue {
+  box-sizing: border-box;
+  width: min(535px, calc(100vw - 32px));
+  max-height: min(700px, calc(100dvh - 40px));
+  padding: 20px;
+  border-radius: 9px;
+  pointer-events: auto;
+}
+
+.monument-dialogue::backdrop {
+  background: #02080bb8;
+}
+
+.monument-contact-header,
+.monument-job header,
+.monument-job-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+}
+
+.monument-contact-header h2,
+.monument-job h3 {
+  margin: 0;
+  font-size: 1.15em;
+}
+
+.monument-contact-header h2 { font-size: 1.65em; }
+.monument-contact-role,
+.monument-job header span,
+.monument-job-footer span { color: #9ed5c7; font-size: 0.9em; }
+.monument-contact-greeting,
+.monument-job p { margin: 10px 0; color: #cad7d8; }
+.monument-job-list { display: grid; gap: 9px; }
+.monument-job {
+  background: #19292f;
+  border: 1px solid #355659;
+  border-radius: 6px;
+  padding: 12px;
+}
+.monument-job-requirement { font-weight: 650; }
+.monument-job-footer { margin-top: 9px; }
+.monument-dialogue button {
+  color: #eafffa;
+  border: 1px solid #548f86;
+  border-radius: 4px;
+  background: #214841;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+.monument-dialogue button:disabled { opacity: 0.65; cursor: wait; }
+.monument-job-error { color: #ffb6ac; }
+.monument-job-journal { color: #e6f4f1; font: 14px/1.5 system-ui, sans-serif; }
+.monument-journal-entry { display: flex; flex-wrap: wrap; gap: 4px 12px; margin-top: 8px; }
+.monument-journal-entry span:last-child { color: #9ed5c7; }

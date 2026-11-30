@@ -4,6 +4,7 @@ import { resolveClientCollision, type GameEntities } from '../../utils/clientCol
 import { gameConfig } from '../../config/gameConfig';
 import { runtimeEngine } from '../runtimeEngine';
 import { readLocalPlayerLife, recoverRejectedPlayerLife } from './localPlayerLifecycle';
+import { factionMovementMultiplier } from './factionWorld';
 import {
   DODGE_ROLL_COOLDOWN_MS,
   DODGE_ROLL_DISTANCE_PX,
@@ -41,6 +42,7 @@ export interface MovementPredictionRuntimeProps {
   mobileSprintOverride?: boolean;
   waterSpeedBonus?: number;
   movementSpeedModifier?: number;
+  gravBoots?: boolean;
   isOnSeaTile?: (worldX: number, worldY: number) => boolean;
   fixedSimulationEnabled?: boolean;
   isAutoWalking: boolean;
@@ -269,8 +271,8 @@ class MovementPredictionEngine {
     this.clientDodgeRoll = {
       startX: this.clientPosition.x,
       startY: this.clientPosition.y,
-      targetX: this.clientPosition.x + dirX * DODGE_ROLL_DISTANCE_PX,
-      targetY: this.clientPosition.y + dirY * DODGE_ROLL_DISTANCE_PX,
+      targetX: this.clientPosition.x + dirX * DODGE_ROLL_DISTANCE_PX * (this.config?.gravBoots ? 1.45 : 1),
+      targetY: this.clientPosition.y + dirY * DODGE_ROLL_DISTANCE_PX * (this.config?.gravBoots ? 1.45 : 1),
       serverStartTime: -1,
     };
     this.optimisticDodgeRollStartMs = nowMs;
@@ -320,7 +322,7 @@ class MovementPredictionEngine {
       speed *= EXHAUSTED_SPEED_PENALTY;
     }
 
-    const moveDistance = speed * deltaTime;
+    const moveDistance = speed * factionMovementMultiplier(config?.connection, localPlayer) * deltaTime;
     return {
       x: this.clientPosition.x + direction.x * moveDistance,
       y: this.clientPosition.y + direction.y * moveDistance,
@@ -693,7 +695,7 @@ class MovementPredictionEngine {
           speedMultiplier *= 1.0 + (config?.movementSpeedModifier ?? 0);
         }
 
-        const moveDistance = PLAYER_SPEED * speedMultiplier * dtSec;
+        const moveDistance = PLAYER_SPEED * speedMultiplier * factionMovementMultiplier(connection, localPlayer) * dtSec;
         const targetPos = {
           x: this.clientPosition.x + direction.x * moveDistance,
           y: this.clientPosition.y + direction.y * moveDistance,

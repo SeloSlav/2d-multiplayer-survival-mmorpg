@@ -36,7 +36,7 @@ export function useGameplayRuntimeHost({
 }: UseGameplayRuntimeHostOptions) {
   const identityHex = playerIdentity ? playerIdentity.toHexString() : null;
   const localPlayer = useLocalPlayer(identityHex);
-  const { waterSpeedBonus, movementSpeedModifier } = useEquipmentMovementModifiers(identityHex);
+  const { waterSpeedBonus, movementSpeedModifier, gravBoots } = useEquipmentMovementModifiers(identityHex);
   const collisionEntities = useCollisionEntities();
   const playerDodgeRollStates = useEngineSnapshot(
     (s) => (s.world.tables.playerDodgeRollStates as Map<string, unknown>) ?? EMPTY_MAP,
@@ -108,6 +108,7 @@ export function useGameplayRuntimeHost({
     mobileSprintOverride,
     waterSpeedBonus,
     movementSpeedModifier,
+    gravBoots,
     entities: collisionEntities,
     isOnSeaTile: isOnSeaTileForCollision,
     fixedSimulationEnabled,

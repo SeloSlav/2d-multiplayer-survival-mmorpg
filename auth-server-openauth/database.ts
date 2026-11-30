@@ -16,6 +16,12 @@ export interface AuthCodeData {
   redirectUri: string;
 }
 
+export interface SteamLoginRequest extends Omit<AuthCodeData, 'userId'> {
+  state: string;
+}
+
+const LOGIN_EXPIRY_MS = 10 * 60 * 1000;
+
 export interface PasswordResetToken {
   token: string;
   userId: string;
@@ -33,7 +39,8 @@ interface JsonStorage {
 class DatabaseService {
   private sql: postgres.Sql | null = null;
   private jsonFilePath = path.join(process.cwd(), 'users.json');
-  private memoryCodes = new Map<string, AuthCodeData>();
+  private memoryCodes = new Map<string, { data: AuthCodeData; expiresAt: number }>();
+  private steamRequests = new Map<string, { browserKey: string; data: SteamLoginRequest; expiresAt: number }>();
   private isProduction = false;
 
   async init() {
@@ -117,9 +124,19 @@ class DatabaseService {
       )
     `;
 
+    await this.sql`
+      CREATE TABLE IF NOT EXISTS steam_login_requests (
+        request_id VARCHAR(64) PRIMARY KEY,
+        browser_key VARCHAR(64) NOT NULL,
+        request_data JSONB NOT NULL,
+        expires_at TIMESTAMP NOT NULL
+      )
+    `;
+
     // Clean up expired codes and tokens
     await this.sql`DELETE FROM auth_codes WHERE expires_at < CURRENT_TIMESTAMP`;
     await this.sql`DELETE FROM password_reset_tokens WHERE expires_at < CURRENT_TIMESTAMP`;
+    await this.sql`DELETE FROM steam_login_requests WHERE expires_at < CURRENT_TIMESTAMP`;
   }
 
   // User operations
@@ -220,7 +237,10 @@ class DatabaseService {
         VALUES (${code}, ${data.userId}, ${data.codeChallenge}, ${data.codeChallengeMethod}, ${data.clientId}, ${data.redirectUri})
       `;
     } else {
-      this.memoryCodes.set(code, data);
+      for (const [key, row] of this.memoryCodes) {
+        if (row.expiresAt <= Date.now()) this.memoryCodes.delete(key);
+      }
+      this.memoryCodes.set(code, { data, expiresAt: Date.now() + LOGIN_EXPIRY_MS });
     }
   }
 
@@ -239,16 +259,50 @@ class DatabaseService {
         redirectUri: result[0].redirect_uri
       } : null;
     } else {
-      return this.memoryCodes.get(code) || null;
+      const row = this.memoryCodes.get(code);
+      return row && row.expiresAt > Date.now() ? row.data : null;
     }
   }
 
-  async deleteAuthCode(code: string): Promise<void> {
+  async consumeAuthCode(code: string): Promise<boolean> {
     if (this.isProduction && this.sql) {
-      await this.sql`DELETE FROM auth_codes WHERE code = ${code}`;
-    } else {
-      this.memoryCodes.delete(code);
+      const deleted = await this.sql`DELETE FROM auth_codes WHERE code = ${code} AND expires_at > CURRENT_TIMESTAMP`;
+      return deleted.count === 1;
     }
+    const row = this.memoryCodes.get(code);
+    this.memoryCodes.delete(code);
+    return Boolean(row && row.expiresAt > Date.now());
+  }
+
+  async storeSteamLogin(requestId: string, browserKey: string, data: SteamLoginRequest) {
+    const expiresAt = Date.now() + LOGIN_EXPIRY_MS;
+    if (this.sql) {
+      await this.sql`DELETE FROM steam_login_requests WHERE expires_at <= CURRENT_TIMESTAMP`;
+      await this.sql`
+        INSERT INTO steam_login_requests (request_id, browser_key, request_data, expires_at)
+        VALUES (${requestId}, ${browserKey}, ${JSON.stringify(data)}::jsonb, ${new Date(expiresAt)})
+      `;
+      return;
+    }
+    for (const [key, row] of this.steamRequests) {
+      if (row.expiresAt <= Date.now()) this.steamRequests.delete(key);
+    }
+    this.steamRequests.set(requestId, { browserKey, data, expiresAt });
+  }
+
+  async consumeSteamLogin(requestId: string, browserKey: string): Promise<SteamLoginRequest | null> {
+    if (this.sql) {
+      const [row] = await this.sql`
+        DELETE FROM steam_login_requests
+        WHERE request_id = ${requestId} AND browser_key = ${browserKey} AND expires_at > CURRENT_TIMESTAMP
+        RETURNING request_data
+      `;
+      return (row?.request_data as SteamLoginRequest | undefined) ?? null;
+    }
+    const row = this.steamRequests.get(requestId);
+    if (!row || row.browserKey !== browserKey || row.expiresAt <= Date.now()) return null;
+    this.steamRequests.delete(requestId);
+    return row.data;
   }
 
   // Password reset token operations
@@ -343,4 +397,4 @@ class DatabaseService {
   }
 }
 
-export const db = new DatabaseService(); 
+export const db = new DatabaseService();

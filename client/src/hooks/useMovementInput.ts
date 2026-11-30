@@ -24,6 +24,7 @@ import { usePlayerActions } from '../contexts/PlayerActionsContext';
 import { runtimeEngine } from '../engine/runtimeEngine';
 import { useEngineInputState, useEngineWorldRuntimeState } from '../engine/react/useEngineStoreState';
 import { keyboardMovement } from '../engine/runtime/keyboardMovement';
+import { monumentDialogueOpen } from '../engine/runtime/monumentJobs';
 
 // Convert player facing direction string to normalized movement vector
 const getDirectionVector = (facingDirection: string): { x: number; y: number } => {
@@ -98,7 +99,7 @@ export const useMovementInput = ({
       }
       isProcessingInput.current = true;
 
-      if (isUIFocused) {
+      if (isUIFocused || monumentDialogueOpen()) {
         return;
       }
 
@@ -139,7 +140,7 @@ export const useMovementInput = ({
   // Key down handler
   const handleKeyDown = useCallback((event: KeyboardEvent) => {
     try {
-      if (isUIFocused) {
+      if (isUIFocused || monumentDialogueOpen()) {
         return;
       }
 

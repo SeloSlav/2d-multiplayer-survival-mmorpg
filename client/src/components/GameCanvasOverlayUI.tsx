@@ -1,5 +1,8 @@
 import React, { type MutableRefObject, useEffect, useRef, useState } from 'react';
 import DeathScreen from './DeathScreen';
+import FactionOverlay from './FactionOverlay';
+import { MonumentContactOverlay } from './MonumentJobs';
+import { useFactionWorld } from '../engine/runtime/factionWorld';
 import GameMinimapOverlay from './GameMinimapOverlay';
 import { BuildingRadialMenu } from './BuildingRadialMenu';
 import { UpgradeRadialMenu } from './UpgradeRadialMenu';
@@ -41,6 +44,7 @@ export interface GameCanvasOverlayUIProps {
   upgradeMenuWallRef: MutableRefObject<any | null>;
   upgradeMenuFenceRef: MutableRefObject<any | null>;
   pointerSnapshot: GameCanvasPointerSnapshot;
+  competingTargetDistance?: number;
   plantedSeeds: Map<string, any>;
   wildAnimals: Map<string, any>;
 }
@@ -192,6 +196,7 @@ export default function GameCanvasOverlayUI(props: GameCanvasOverlayUIProps) {
     upgradeMenuWallRef,
     upgradeMenuFenceRef,
     pointerSnapshot,
+    competingTargetDistance,
     plantedSeeds,
     wildAnimals,
   } = props;
@@ -201,6 +206,9 @@ export default function GameCanvasOverlayUI(props: GameCanvasOverlayUIProps) {
     showCraftingScreenState,
   } = useGameplaySession();
   const localPlayer = useLocalPlayer(localPlayerId ?? null);
+  const factionWorld = useFactionWorld(connection);
+  const tideBeacons = Array.from(factionWorld.devices.values()).filter(device =>
+    device.name === 'Tide Beacon' && device.owner.toHexString() === localPlayerId);
   const worldTables = useGameScreenWorldTables();
   const worldChunkDataMap = useEngineSnapshot(
     (snapshot) => snapshot.world.chunkDataMap as Map<string, any> | null,
@@ -227,6 +235,8 @@ export default function GameCanvasOverlayUI(props: GameCanvasOverlayUIProps) {
     <>
       {shouldShowDeathScreen && (
         <DeathScreen
+          tideBeacons={tideBeacons}
+          onRespawnAtBeacon={(deviceId) => connection?.reducers?.respawnAtTideBeacon({ deviceId })}
           onRespawnRandomly={() => {
             logDebug('Respawn Randomly Clicked');
             return connection?.reducers?.respawnRandomly({}).catch((err: any) => {
@@ -249,6 +259,10 @@ export default function GameCanvasOverlayUI(props: GameCanvasOverlayUIProps) {
           torchOnImage={torchOnImg}
         />
       )}
+      <FactionOverlay connection={connection} player={localPlayer ?? undefined}
+        hidden={showInventory || currentMenu !== null || shouldShowDeathScreen} />
+      <MonumentContactOverlay connection={connection} player={localPlayer}
+        competingTargetDistance={competingTargetDistance} hidden={showInventory || isGameMenuOpen || shouldShowDeathScreen} />
 
       <GameMinimapOverlay
         canvasWidth={canvasSize.width}

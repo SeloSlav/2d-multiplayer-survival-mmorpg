@@ -422,7 +422,7 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                         log::info!("[EffectTick] BANDAGE_BURST Effect Type: {:?}, Target {:?}: Effect ended. Applying burst heal: {:.2}. Old health: {:.2}", 
                             effect.effect_type, target_id, burst_heal_amount, old_health);
                         
-                        target_player_to_update.health = (target_player_to_update.health + burst_heal_amount).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+                        target_player_to_update.health = (target_player_to_update.health + burst_heal_amount).clamp(MIN_STAT_VALUE, crate::faction_abilities::max_health(ctx, target_player_to_update.identity));
                         current_effect_applied_so_far = burst_heal_amount; // Mark as fully applied for consistency in logging/consumption
                         
                         log::info!("[EffectTick] BANDAGE_BURST Effect Type: {:?}, Target {:?}: Health now {:.2} (change: {:.2})", 
@@ -502,7 +502,7 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                         EffectType::HealthRegen => {
                             log::trace!("[EffectTick] HealthRegen for Player {:?}: Health {:.2}, AmountThisTick {:.2}",
                                 effect.player_id, player_to_update.health, amount_this_tick);
-                            player_to_update.health = (player_to_update.health + amount_this_tick).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+                            player_to_update.health = (player_to_update.health + amount_this_tick).clamp(MIN_STAT_VALUE, crate::faction_abilities::max_health(ctx, player_to_update.identity));
                             log::trace!("[EffectTick] HealthRegen Post-Heal for Player {:?}: Health now {:.2}",
                                 effect.player_id, player_to_update.health);
                         }
@@ -540,6 +540,9 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                                         );
                                     }
                                     // <<< END BROTH EFFECT >>>
+                                    if crate::memory_grid::player_has_node(ctx, effect.player_id, "poison-resistance") {
+                                        amount_this_tick *= 0.85;
+                                    }
                                 }
                                 
                                 // Special handling for Entrainment: permanent debuff from max insanity (3x faster than venom)
@@ -581,7 +584,7 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                                 // <<< END FIRE DAMAGE MULTIPLIER >>>
                                 
                                 // Normal damage application for conscious players
-                                player_to_update.health = (player_to_update.health - amount_this_tick).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+                                player_to_update.health = (player_to_update.health - amount_this_tick).max(MIN_STAT_VALUE);
                                 
                                 // <<< BURN DAMAGE TRIGGERS LAST_HIT_TIME FOR VISUAL DAMAGE EFFECTS >>>
                                 // Only burn damage should trigger visual damage feedback (red overlay, screenshake)
@@ -634,8 +637,11 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                                 log::info!("[EffectTick] Knocked out player {:?} is immune to FoodPoisoning damage. No damage applied.",
                                     effect.player_id);
                             } else {
+                                if crate::memory_grid::player_has_node(ctx, effect.player_id, "poison-resistance") {
+                                    amount_this_tick *= 0.85;
+                                }
                                 // Normal damage application for conscious players - use calculated amount_this_tick
-                                player_to_update.health = (player_to_update.health - amount_this_tick).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+                                player_to_update.health = (player_to_update.health - amount_this_tick).max(MIN_STAT_VALUE);
                             }
                             // --- END KNOCKED OUT IMMUNITY ---
                             
@@ -674,8 +680,11 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                                     );
                                 }
                                 // <<< END BROTH EFFECT >>>
+                                if crate::memory_grid::player_has_node(ctx, effect.player_id, "poison-resistance") {
+                                    amount_this_tick *= 0.85;
+                                }
                                 
-                                player_to_update.health = (player_to_update.health - amount_this_tick).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+                                player_to_update.health = (player_to_update.health - amount_this_tick).max(MIN_STAT_VALUE);
                                 log::trace!("[EffectTick] Poisoned damage for Player {:?}: {:.1} HP (health now {:.1})",
                                     effect.player_id, amount_this_tick, player_to_update.health);
                             }
@@ -810,7 +819,7 @@ pub fn process_active_consumable_effects_tick(ctx: &ReducerContext, _args: Proce
                             // Heals a small amount per tick over the full duration
                             log::trace!("[EffectTick] PassiveHealthRegen for Player {:?}: Health {:.2}, AmountThisTick {:.2}",
                                 effect.player_id, player_to_update.health, amount_this_tick);
-                            player_to_update.health = (player_to_update.health + amount_this_tick).clamp(MIN_STAT_VALUE, MAX_HEALTH_VALUE);
+                            player_to_update.health = (player_to_update.health + amount_this_tick).clamp(MIN_STAT_VALUE, crate::faction_abilities::max_health(ctx, player_to_update.identity));
                             log::trace!("[EffectTick] PassiveHealthRegen Post-Heal for Player {:?}: Health now {:.2}",
                                 effect.player_id, player_to_update.health);
                         },
@@ -2062,6 +2071,7 @@ pub fn clear_all_effects_on_death(ctx: &ReducerContext, player_id: Identity) {
     // Clear all damage-over-time effects
     cancel_bleed_effects(ctx, player_id);
     cancel_venom_effects(ctx, player_id);
+    crate::faction_abilities::expire_player_effects_on_death(ctx, player_id);
     
     // Clear all healing effects  
     cancel_health_regen_effects(ctx, player_id);

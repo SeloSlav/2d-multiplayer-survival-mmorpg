@@ -6,7 +6,7 @@ import { renderHealthBarOverlay } from '../../utils/renderers/healthBarOverlayUt
 import { drawNameTag, isPlayerHovered } from '../../utils/renderers/playerRenderingUtils';
 import { getViewBounds, gameConfig } from '../../config/gameConfig';
 import type { GameCanvasRuntimeRenderContext } from '../runtime/GameCanvasRuntimeHost';
-import type { Player } from '../../generated/types';
+import type { NeutralNpc, Player } from '../../generated/types';
 import { addWebGpuSample, webGpuProfilerTimings } from '../presentation/world3d/world3dProfiler';
 import type { World3dProfile, WebGpuFrameProfile } from '../presentation/world3d/world3dProfiler';
 import { isProfilerRecording } from '../../utils/profilerRecording';
@@ -15,6 +15,8 @@ import type { PresentationEntity } from '../presentation/world3d/presentationEnt
 import type { InteractionBounds } from '../presentation/world3d/interactionHighlight';
 import { drawInteractionOutline } from '../../utils/renderers/outlineUtils';
 import { renderStyledInteractionLabel } from '../../utils/renderers/labelRenderingUtils';
+import { applyScopeProjection, drawScopeIndicator } from '../presentation/scopeProjection';
+import { drawMonumentContactLabel } from '../presentation/monumentContacts';
 
 type Extras = Parameters<typeof renderTranslatedWorldExtrasOverCampfireOverlay>[0];
 const HEALTH_WORLD_KINDS:Record<string,string>={wooden_storage_box:'woodenStorageBoxes',campfire:'campfires',rain_collector:'rainCollectors',homestead_hearth:'homesteadHearths',sleeping_bag:'sleepingBags'};
@@ -40,7 +42,7 @@ type UiContext = Partial<Extras & Late & Parameters<typeof renderScreenSpaceWeat
 };
 
 /** Reuse original UI painters verbatim on the original full-resolution canvas. */
-export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext, runtime?: {frameStartMs:number; frameGapMs:number; world:World3dProfile | null; cameraOffset?:{x:number;y:number}; occludes?:(x:number,y:number)=>boolean; interactionHighlight?:InteractionBounds | null}): void {
+export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext, runtime?: {frameStartMs:number; frameGapMs:number; world:World3dProfile | null; cameraOffset?:{x:number;y:number}; zoom?:number; neutralNpcs?:ReadonlyMap<string, NeutralNpc>; occludes?:(x:number,y:number)=>boolean; interactionHighlight?:InteractionBounds | null}): void {
   const args = context as unknown as UiContext;
   const canvas = args.gameCanvasRef.current;
   const ctx = canvas?.getContext('2d');
@@ -52,6 +54,7 @@ export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext,
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.clearRect(0, 0, width, height);
   const camera = runtime?.cameraOffset ?? args.cameraOffsetRef.current;
+  const zoom = runtime?.zoom ?? 1;
   const position = args.predictedPositionRef.current;
   const pointer = args.worldMousePosRef.current;
   const deps = args.renderGameDepsRef.current;
@@ -61,7 +64,9 @@ export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext,
     unifiedInteractableTarget: runtime?.interactionHighlight ? null : deps.unifiedInteractableTarget ?? null,
     emptyMap, renderPlacementGeometry: false,
   } as Extras;
-  ctx.save(); ctx.translate(camera.x, camera.y);
+  ctx.save();
+  applyScopeProjection(ctx, width, height, zoom);
+  ctx.translate(camera.x, camera.y);
   renderTranslatedWorldExtrasOverCampfireOverlay(translated);
   const healthEntities=runtime?.occludes?args.ySortedEntitiesRef.current.filter(entry=>{
     if(entry.type==='shelter')return true;
@@ -78,6 +83,15 @@ export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext,
     drawNameTag(ctx, player as Player, display.y - gameConfig.playerSpriteHeight * 0.8, display.x,
       args.activeConnections?.has(id) ?? false, Boolean(args.alwaysShowPlayerNames || hovered || args.hoveredPlayerIds?.has(id)),
       args.playerStats?.get(id)?.activeTitleId ?? null, nowMs);
+  }
+  if (!args.localPlayer?.isSnorkeling) {
+    for (const npc of runtime?.neutralNpcs?.values() ?? []) {
+      const screenX = npc.posX + camera.x;
+      const screenY = npc.posY + camera.y;
+      if (screenX < -100 || screenX > width + 100 || screenY < -100 || screenY > height + 100
+        || runtime?.occludes?.(npc.posX, npc.posY)) continue;
+      drawMonumentContactLabel(ctx, npc.name, npc.posX, npc.posY - gameConfig.playerSpriteHeight * 0.58);
+    }
   }
   ctx.restore();
   if (runtime?.interactionHighlight) {
@@ -97,7 +111,7 @@ export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext,
     canvasWidth: width, canvasHeight: height, showStatusOverlays: Boolean(args.showStatusOverlays),
     deltaTimeMs: args.deltaTimeRef.current, activeConsumableEffects: args.activeConsumableEffects,
     localPlayerId: args.localPlayerId, cycleProgress: args.cycleProgressRef.current });
-  renderLateFramePasses({ ...args, ...deps, ctx, renderLighting: false, frameStartTime: start,
+  renderLateFramePasses({ ...args, ...deps, ctx, zoom, renderLighting: false, frameStartTime: start,
     showFpsProfiler: runtime?.world ? false : args.showFpsProfiler,
     timingMarks: { t0: start, t1: start, t1a: start, t1b: start, t1c: start, t2: start, t3: start, t3a: start },
     cameraOffsetX: camera.x, cameraOffsetY: camera.y, currentPredictedPosition: position, cycleProgress: args.cycleProgressRef.current,
@@ -109,6 +123,7 @@ export function renderGameCanvasUiFrame(context: GameCanvasRuntimeRenderContext,
     closestInteractableWaterPosition: deps.closestInteractableWaterPosition ?? null,
     ySortedEntityCount: args.ySortedEntitiesRef.current.length,
   } as Late);
+  drawScopeIndicator(ctx, width, height, zoom);
   if (runtime?.world) {
     const end = performance.now();
     const sample: WebGpuFrameProfile = {...runtime.world, frameGapMs:runtime.frameGapMs || end-runtime.frameStartMs,

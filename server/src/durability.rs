@@ -243,7 +243,7 @@ pub fn merge_food_durability(
 /// Returns true for weapons, tools, ranged weapons, torches/flashlights, and food items
 pub fn has_durability_system(item_def: &ItemDefinition) -> bool {
     match item_def.category {
-        ItemCategory::Weapon | ItemCategory::Tool | ItemCategory::RangedWeapon => true,
+        ItemCategory::Weapon | ItemCategory::Tool | ItemCategory::RangedWeapon | ItemCategory::Armor => true,
         ItemCategory::Consumable => {
             // Food items have durability (spoilage)
             is_food_item(item_def)

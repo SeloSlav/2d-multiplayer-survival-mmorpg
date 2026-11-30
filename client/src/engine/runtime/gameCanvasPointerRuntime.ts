@@ -1,3 +1,5 @@
+import { screenToScopedWorld } from '../presentation/scopeProjection';
+
 export interface GameCanvasPointerPosition {
   x: number | null;
   y: number | null;
@@ -25,6 +27,7 @@ export class GameCanvasPointerRuntime {
   private options: GameCanvasPointerRuntimeOptions | null = null;
   private lastClientMouse: { x: number; y: number } | null = null;
   private isMobile = false;
+  private zoom = 1;
   private cameraOffset = { x: 0, y: 0 };
   private readonly snapshot: GameCanvasPointerSnapshot = {
     screenMousePos: EMPTY_POINTER_POSITION,
@@ -36,21 +39,23 @@ export class GameCanvasPointerRuntime {
     const nextCanvas = options.canvasRef.current;
     const mobileChanged = this.isMobile !== !!options.isMobile;
     this.options = options;
-    this.cameraOffset = { x: options.cameraOffsetX, y: options.cameraOffsetY };
-
     if (nextCanvas !== this.canvas || mobileChanged) {
       this.detach();
       this.canvas = nextCanvas;
       this.isMobile = !!options.isMobile;
+      this.zoom = 1;
+      this.cameraOffset = { x: options.cameraOffsetX, y: options.cameraOffsetY };
       this.attach();
     }
+    if (this.zoom === 1) this.cameraOffset = { x: options.cameraOffsetX, y: options.cameraOffsetY };
 
     this.refreshWorldPosition(this.cameraOffset.x, this.cameraOffset.y);
     return this.snapshot;
   }
 
-  refreshWorldPosition(cameraOffsetX: number, cameraOffsetY: number): void {
+  refreshWorldPosition(cameraOffsetX: number, cameraOffsetY: number, zoom = this.zoom): void {
     this.cameraOffset = { x: cameraOffsetX, y: cameraOffsetY };
+    this.zoom = zoom;
     if (!this.lastClientMouse || !this.canvas) {
       return;
     }
@@ -111,10 +116,9 @@ export class GameCanvasPointerRuntime {
     }
 
     const touch = event.touches[0];
-    const rect = this.canvas.getBoundingClientRect();
-    const screenX = touch.clientX - rect.left;
-    const screenY = touch.clientY - rect.top;
-    this.options.onMobileTap(screenX - this.cameraOffset.x, screenY - this.cameraOffset.y);
+    this.updateMousePositions(touch.clientX, touch.clientY, this.cameraOffset.x, this.cameraOffset.y);
+    const world = this.snapshot.worldMousePos;
+    if (world.x !== null && world.y !== null) this.options.onMobileTap(world.x, world.y);
     event.preventDefault();
   };
 
@@ -139,13 +143,13 @@ export class GameCanvasPointerRuntime {
 
     const currentScreenX = (clientX - rect.left) * scaleX;
     const currentScreenY = (clientY - rect.top) * scaleY;
-    const currentWorldX = currentScreenX - cameraOffsetX;
-    const currentWorldY = currentScreenY - cameraOffsetY;
+    const world = screenToScopedWorld({ x: currentScreenX, y: currentScreenY }, { x: cameraOffsetX, y: cameraOffsetY },
+      this.options?.canvasSize.width ?? rect.width, this.options?.canvasSize.height ?? rect.height, this.zoom);
     const canvasX = currentScreenX;
     const canvasY = currentScreenY;
 
     this.snapshot.screenMousePos = { x: currentScreenX, y: currentScreenY };
-    this.snapshot.worldMousePos = { x: currentWorldX, y: currentWorldY };
+    this.snapshot.worldMousePos = world;
     this.snapshot.canvasMousePos = { x: canvasX, y: canvasY };
   }
 

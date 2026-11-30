@@ -654,6 +654,7 @@ pub fn generate_world(ctx: &ReducerContext, config: WorldGenConfig) -> Result<()
     
     // Sea stacks will be generated in environment.rs alongside trees and stones
     
+    crate::neutral_quests::seed(ctx);
     log::info!("World generation complete!");
     Ok(())
 }
@@ -4282,4 +4283,4 @@ pub fn generate_compressed_chunk_data(ctx: &ReducerContext) -> Result<(), String
                chunks_processed, world_tiles.iter().count());
     
     Ok(())
-} 
+}

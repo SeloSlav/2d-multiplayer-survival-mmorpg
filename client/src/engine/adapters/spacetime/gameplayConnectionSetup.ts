@@ -125,6 +125,7 @@ const GAMEPLAY_NON_SPATIAL_SUBSCRIPTIONS: GameplayNonSpatialSubscriptionDefiniti
   { query: 'SELECT * FROM sleeping_bag', errorPrefix: '[useSpacetimeTables] Non-spatial SLEEPING_BAG subscription error:' },
   { query: 'SELECT * FROM player_corpse', errorPrefix: '[useSpacetimeTables] Non-spatial PLAYER_CORPSE subscription error:' },
   { query: 'SELECT * FROM memory_grid_progress', errorPrefix: '[useSpacetimeTables] Non-spatial MEMORY_GRID_PROGRESS subscription error:' },
+  { query: 'SELECT * FROM faction_effect', errorLabel: 'FACTION_EFFECT' },
   { query: 'SELECT * FROM stash', errorPrefix: '[useSpacetimeTables] Non-spatial STASH subscription error:' },
   { query: 'SELECT * FROM active_consumable_effect', errorPrefix: "[useSpacetimeTables] Subscription for 'active_consumable_effect' ERROR:" },
   { query: 'SELECT * FROM knocked_out_status', errorPrefix: "[useSpacetimeTables] Subscription for 'knocked_out_status' ERROR:" },
@@ -178,6 +179,7 @@ const GAMEPLAY_NON_SPATIAL_SUBSCRIPTIONS: GameplayNonSpatialSubscriptionDefiniti
   { query: 'SELECT * FROM player_discovered_plant', errorLabel: 'PLAYER_DISCOVERED_PLANT' },
   { query: 'SELECT * FROM tutorial_quest_definition', errorLabel: 'TUTORIAL_QUEST_DEFINITION' },
   { query: 'SELECT * FROM daily_quest_definition', errorLabel: 'DAILY_QUEST_DEFINITION' },
+  { query: 'SELECT * FROM neutral_npc', errorLabel: 'NEUTRAL_NPC' },
   { query: 'SELECT * FROM player_tutorial_progress', errorLabel: 'PLAYER_TUTORIAL_PROGRESS' },
   { query: 'SELECT * FROM player_daily_quest', errorLabel: 'PLAYER_DAILY_QUEST' },
   { query: 'SELECT * FROM quest_completion_notification', errorLabel: 'QUEST_COMPLETION_NOTIFICATION' },
@@ -278,6 +280,14 @@ export function setupGameplayConnection({
   const gameplayNonSpatialSpecs = GAMEPLAY_NON_SPATIAL_SUBSCRIPTIONS
     .filter((spec) => !UI_ONLY_NON_SPATIAL_QUERIES.has(spec.query))
     .map(toSubscriptionSpec);
+  if (connection.identity) {
+    const identity = connection.identity.toHexString();
+    gameplayNonSpatialSpecs.push(
+      { query: `SELECT * FROM faction_deployable WHERE owner = 0x${identity} AND name = 'Tide Beacon'` },
+      { query: `SELECT * FROM faction_report WHERE player_id = 0x${identity}` },
+      { query: `SELECT * FROM neutral_quest_progress WHERE player_id = 0x${identity}` },
+    );
+  }
 
   return [
     ...cleanupHandles,

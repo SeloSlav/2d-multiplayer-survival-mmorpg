@@ -1661,12 +1661,13 @@ pub fn damage_tree(
     // <<< END BROTH EFFECT >>>
     
     // <<< MEMORY GRID: Mining Efficiency gives +30% yield from chopping >>>
-    if crate::memory_grid::player_has_mining_efficiency(ctx, attacker_id) {
+    let mining_multiplier = crate::memory_grid::mining_yield_multiplier(ctx, attacker_id);
+    if mining_multiplier > 1.0 {
         let original_yield = actual_yield;
-        actual_yield = ((actual_yield as f32) * crate::memory_grid::MINING_EFFICIENCY_MULTIPLIER).ceil() as u32;
+        actual_yield = ((actual_yield as f32) * mining_multiplier).ceil() as u32;
         actual_yield = std::cmp::min(actual_yield, tree.resource_remaining); // Cap to remaining resources
         log::info!("Player {:?} has Mining Efficiency node - wood yield increased by {:.0}%: {} -> {}",
-            attacker_id, (crate::memory_grid::MINING_EFFICIENCY_MULTIPLIER - 1.0) * 100.0, original_yield, actual_yield);
+            attacker_id, (mining_multiplier - 1.0) * 100.0, original_yield, actual_yield);
     }
     // <<< END MEMORY GRID >>>
     
@@ -2047,12 +2048,13 @@ pub fn damage_stone(
     // <<< END BROTH EFFECT >>>
     
     // <<< MEMORY GRID: Mining Efficiency gives +30% yield from mining >>>
-    if crate::memory_grid::player_has_mining_efficiency(ctx, attacker_id) {
+    let mining_multiplier = crate::memory_grid::mining_yield_multiplier(ctx, attacker_id);
+    if mining_multiplier > 1.0 {
         let original_yield = actual_yield;
-        actual_yield = ((actual_yield as f32) * crate::memory_grid::MINING_EFFICIENCY_MULTIPLIER).ceil() as u32;
+        actual_yield = ((actual_yield as f32) * mining_multiplier).ceil() as u32;
         actual_yield = std::cmp::min(actual_yield, stone.resource_remaining); // Cap to remaining resources
         log::info!("Player {:?} has Mining Efficiency node - ore yield increased by {:.0}%: {} -> {}", 
-            attacker_id, (crate::memory_grid::MINING_EFFICIENCY_MULTIPLIER - 1.0) * 100.0, original_yield, actual_yield);
+            attacker_id, (mining_multiplier - 1.0) * 100.0, original_yield, actual_yield);
     }
     // <<< END MEMORY GRID >>>
     
@@ -2456,7 +2458,12 @@ pub fn damage_player(
     }
     // <<< END PVP CHECK >>>
 
-    let mut final_damage = damage; // Start with the damage passed in (already calculated from weapon stats)
+    let melee = item_def.category != crate::items::ItemCategory::RangedWeapon;
+    let mut final_damage = if melee && crate::faction_abilities::active(ctx, attacker_id, "adrenal-surge") {
+        damage * 1.30
+    } else {
+        damage
+    }; // Start with the damage passed in (already calculated from weapon stats)
 
     // <<< APPLY LOW HEALTH DAMAGE BONUS (WOLF FUR ARMOR / QILAX TOTEM) >>>
     // Check if attacker has low health damage bonus and is below 30% health
@@ -2509,7 +2516,8 @@ pub fn damage_player(
     // <<< APPLY TYPED ARMOR RESISTANCE >>>
     // Determine damage type from weapon (default to Melee if not specified)
     let damage_type = item_def.damage_type.unwrap_or(DamageType::Melee);
-    let resistance = armor::calculate_resistance_for_damage_type(ctx, target_id, damage_type);
+    let armor_penetration = if item_def.name == "Acid Sprayer" { 0.50 } else { 0.0 };
+    let resistance = armor::calculate_resistance_for_damage_type(ctx, target_id, damage_type) * (1.0 - armor_penetration);
     
     if resistance > 0.0 {
         let damage_reduction = final_damage * resistance;
@@ -2539,8 +2547,15 @@ pub fn damage_player(
     target_player.last_hit_time = Some(timestamp);
 
     let old_health = target_player.health;
-    target_player.health = (target_player.health - final_damage).clamp(0.0, MAX_HEALTH_VALUE);
+    target_player.health = (target_player.health - final_damage).max(0.0);
     let actual_damage_applied = old_health - target_player.health; // This is essentially final_damage clamped by remaining health
+
+    if actual_damage_applied > 0.0 {
+        crate::armor::wear_armor(ctx, target_id, actual_damage_applied);
+        if melee {
+            crate::faction_abilities::hit_effect(ctx, attacker_id, target_id, &item_def.name, false);
+        }
+    }
 
     // Update PvP combat timestamps for both players (extends timer if in combat near expiry)
     if actual_damage_applied > 0.0 && attacker_player_opt.is_some() {
@@ -2559,7 +2574,7 @@ pub fn damage_player(
             if let Some(mut attacker_to_damage) = players.identity().find(&attacker_id) {
                 if !attacker_to_damage.is_dead {
                     let attacker_old_health = attacker_to_damage.health;
-                    attacker_to_damage.health = (attacker_to_damage.health - reflected_damage).clamp(0.0, MAX_HEALTH_VALUE);
+                    attacker_to_damage.health = (attacker_to_damage.health - reflected_damage).max(0.0);
                     let attacker_actual_reflected = attacker_old_health - attacker_to_damage.health;
                     
                     log::info!(
@@ -2688,6 +2703,14 @@ pub fn damage_player(
     // --- END KNOCKBACK ---
 
     let killed = target_player.health <= 0.0;
+    if killed && target_player.is_knocked_out && attacker_id != target_id
+        && crate::memory_grid::player_has_node(ctx, attacker_id, "memory-leech") {
+        if let Some(shard) = crate::faction_grid::faction_item(ctx, "Memory Shard") {
+            let _ = crate::dropped_item::create_dropped_item_entity(
+                ctx, shard.id, 12, target_player.position_x, target_player.position_y,
+            );
+        }
+    }
 
     log::info!(
         "Player {:?} damaged Player {:?} for {:.2} (raw: {:.2}) with {}. Health: {:.2} -> {:.2}",
@@ -4553,6 +4576,11 @@ pub fn process_attack(
         },
         TargetId::WildAnimal(animal_id) => {
             // Use weapon-tracked version for melee kills achievement tracking
+            let damage = if crate::faction_abilities::active(ctx, attacker_id, "adrenal-surge") {
+                damage * 1.30
+            } else {
+                damage
+            };
             crate::wild_animal_npc::damage_wild_animal_with_weapon(ctx, *animal_id, damage, attacker_id, Some(&item_def.name))
                 .map(|_| AttackResult {
                     hit: true,

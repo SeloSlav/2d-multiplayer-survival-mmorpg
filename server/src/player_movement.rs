@@ -298,8 +298,15 @@ pub fn dodge_roll(ctx: &ReducerContext, move_x: f32, move_y: f32) -> Result<(), 
     };
 
     // Calculate target position
-    let target_x = current_player.position_x + (dodge_dx * DODGE_ROLL_DISTANCE);
-    let target_y = current_player.position_y + (dodge_dy * DODGE_ROLL_DISTANCE);
+    let grav_boots = crate::faction_grid::wearing(ctx, sender_id, "Grav Boots");
+    let distance = if grav_boots { DODGE_ROLL_DISTANCE * 1.45 } else { DODGE_ROLL_DISTANCE };
+    let target_x = current_player.position_x + dodge_dx * distance;
+    let target_y = current_player.position_y + dodge_dy * distance;
+    if grav_boots {
+        let mut jumping = current_player.clone();
+        jumping.jump_start_time_ms = now_ms;
+        players.identity().update(jumping);
+    }
 
     // Clamp target to world bounds
     // Note: Collision detection is handled client-side during interpolation
@@ -393,7 +400,7 @@ fn get_max_movement_speed_for_player(ctx: &ReducerContext, player_id: Identity) 
     let armor_modifier = crate::armor::calculate_movement_speed_modifier(ctx, player_id);
     speed_multiplier *= 1.0 + armor_modifier;
     
-    BASE_MAX_MOVEMENT_SPEED * speed_multiplier
+    BASE_MAX_MOVEMENT_SPEED * speed_multiplier * crate::faction_abilities::movement_multiplier(ctx, player_id)
 }
 
 // === WALKING SOUND CONSTANTS ===

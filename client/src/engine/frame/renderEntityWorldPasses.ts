@@ -17,6 +17,7 @@ import {
 } from '../../utils/renderers/foundationRenderingUtils';
 import { gameConfig, isPlayerMoving } from '../../config/gameConfig';
 import { getTileTypeFromChunkData } from '../../utils/renderers/placementRenderingUtils';
+import { paintMonumentContact } from '../presentation/world2d/paintMonumentContact';
 import type { MutableRef } from '../types';
 
 const LOCAL_DODGE_ROLL_VISUAL_DURATION_MS = 180;
@@ -398,6 +399,10 @@ export function renderEntityWorldPasses(options: RenderEntityWorldPassesOptions)
       flushBatch(currentBatch);
       currentBatch.length = 0;
       renderTopHalfForPlayer(item.entity, item.playerId, item.yPosition);
+    } else if (item.type === 'neutralNpc') {
+      flushBatch(currentBatch);
+      currentBatch.length = 0;
+      paintMonumentContact(ctx, item.entity, nowMs, currentPredictedPosition);
     } else {
       currentBatch.push(item);
     }

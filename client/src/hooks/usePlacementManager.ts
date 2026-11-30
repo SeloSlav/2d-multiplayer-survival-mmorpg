@@ -10,6 +10,8 @@ import { checkPlacementOverlap } from '../engine/placement/placementValidation';
 import { getMonumentRestrictionRadiusForType } from '../utils/renderers/buildingRestrictionRulesUtils';
 import { isWaterTileTag } from '../utils/tileTypeGuards';
 import { getAdjacentDoorEdge, getDoorEdgeForCursor, getDoorEdgePosition, isDoorEdgeOnFoundation } from '../utils/doorPlacementGeometry';
+import { isFactionDeployable } from '../engine/presentation/factionAppearance';
+import { factionErrorMessage } from '../engine/runtime/factionWorld';
 
 // Minimum distance between planted seeds (in pixels)
 const MIN_SEED_DISTANCE = 20;
@@ -1185,6 +1187,12 @@ export const usePlacementManager = (connection: DbConnection | null): [Placement
           break;
         }
         default:
+          if (isFactionDeployable(placementInfo.itemName)) {
+            void connection.reducers.placeFactionDeployable({
+              itemInstanceId: BigInt(placementInfo.instanceId), worldX: placeX, worldY: placeY,
+            }).then(cancelPlacement).catch(error => setPlacementError(factionErrorMessage(error)));
+            break;
+          }
           // Check if it's a plantable seed using dynamic detection
           if (isSeedItemValid(placementInfo.itemName)) {
             console.log(`[PlacementManager] Calling plantSeed reducer with instance ID: ${placementInfo.instanceId}`);

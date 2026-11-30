@@ -8,6 +8,13 @@ import { StaticWorldBatches } from './StaticWorldBatches';
 import { GROUND_Y_SCALE, WORLD_3D, worldToScene } from './visualContract';
 
 const FORWARD = new Vector3(0, 0, 1), TRAILS = 2048;
+const ammoColors: Record<string, number> = {
+  'Flash Round': 0xfff3d4,
+  'Acid Capsule': 0xa3ef67,
+  'Reef Net': 0x85e0d9,
+  'Battalion Match Round': 0xe9eb99,
+};
+const ammoLight = (name: string) => ammoColors[name] ?? 0xffdfa3;
 const ownerId = (row: Projectile): string => row.ownerId?.toHexString?.() ?? '';
 interface Flight { root: Group; body: Group; launch?: Vector3; born: number; key: string }
 
@@ -60,7 +67,7 @@ export class ProjectileWorld3d {
       const weapon = definitions.get(String(projectile.itemDefId))?.name ?? '', ammo = definitions.get(String(projectile.ammoDefId))?.name ?? '';
       const thrown = projectile.ammoDefId === projectile.itemDefId;
       const bullet = sample.isBullet, npc = projectile.npcProjectileType ?? 0;
-      const identity = `${thrown ? weapon : bullet ? 'bullet' : ammo || 'arrow'}:${npc}:${weapon === 'Hunting Bow' ? 'bow' : ''}`;
+      const identity = `${thrown ? weapon : ammo || (bullet ? 'bullet' : 'arrow')}:${npc}:${weapon === 'Hunting Bow' ? 'bow' : ''}`;
       let flight = this.flights.get(key);
       if (!flight || flight.key !== identity) {
         let prototype = this.prototypes.get(identity);
@@ -82,7 +89,7 @@ export class ProjectileWorld3d {
         this.transform.position.copy(this.position); this.transform.rotation.set(t * 3, t * 5, 0);
         this.transform.scale.setScalar((bullet ? .045 : npc === 3 ? .12 : .09) * (1 - i / 10)); this.transform.updateMatrix();
         this.trails.setMatrixAt(trails, this.transform.matrix);
-        this.trails.setColorAt(trails, this.color.setHex(bullet ? 0xffdfa3 : npc === 3 ? 0x9fb94f : npc ? 0xa9d5ed : 0xffa35b));
+        this.trails.setColorAt(trails, this.color.setHex(bullet ? ammoLight(ammo) : npc === 3 ? 0x9fb94f : npc ? 0xa9d5ed : 0xffa35b));
         this.alpha.setX(trails++, .7 * (1 - i / 9));
       }
     }
@@ -114,7 +121,8 @@ export class ProjectileWorld3d {
       const core = this.kit.part(root, npc === 1 ? 'cone' : 'rock', color, [npc === 3 ? .22 : .13, .13, .4], [0, 0, 0], true);
       if (npc === 1) core.rotation.x = Math.PI / 2;
     } else if (bullet) {
-      this.kit.part(root, 'box', 0xffdf99, [.055, .055, .3], [0, 0, 0], true);
+      this.kit.part(root, ammo === 'Reef Net' ? 'rock' : 'box', ammoLight(ammo),
+        ammo === 'Reef Net' ? [.21,.15,.22] : [.055,.055,.3], [0,0,0], true);
     } else {
       const harpoon = /Harpoon/.test(ammo + weapon), offset = weapon === 'Hunting Bow' ? .35 : 0;
       const shaft = this.kit.part(root, 'cylinder', 0x987549, [.035, harpoon ? 1 : .7, .035], [0, 0, offset]); shaft.rotation.x = Math.PI / 2;

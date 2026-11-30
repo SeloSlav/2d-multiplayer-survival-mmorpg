@@ -2330,6 +2330,7 @@ fn execute_attack(
         // Apply damage
         let old_health = target.health;
         target.health = (target.health - final_damage).max(0.0);
+        crate::armor::wear_armor(ctx, target.identity, final_damage);
         target.last_hit_time = Some(current_time);
         let actual_damage = old_health - target.health;
         

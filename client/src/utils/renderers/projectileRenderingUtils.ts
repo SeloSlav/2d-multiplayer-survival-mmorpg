@@ -125,7 +125,11 @@ function getClientShotTimestampMs(projectile: SpacetimeDBProjectile): number | n
 function paintFlightMark(ctx: CanvasRenderingContext2D, isBullet: boolean, ammoName = '') {
   const length = isBullet ? 15 : 23;
   const width = isBullet ? 1.6 : 2.9;
-  const [body, highlight] = ammoName.includes('Venom') ? ['#638e70', '#c2e3a5']
+  const [body, highlight] = ammoName === 'Acid Capsule' ? ['#568346', '#bbff7a']
+    : ammoName === 'Flash Round' ? ['#dec6a1', '#fff8db']
+    : ammoName === 'Reef Net' ? ['#437f89', '#a7e4dc']
+    : ammoName === 'Battalion Match Round' ? ['#ad823e', '#e3ed97']
+    : ammoName.includes('Venom') ? ['#638e70', '#c2e3a5']
     : ammoName.startsWith('Fire') || isBullet ? ['#b16e3f', '#ffd593']
     : ammoName.includes('Reed') ? ['#719998', '#d4e6c2']
     : ['#7b644b', '#ffe3ad'];

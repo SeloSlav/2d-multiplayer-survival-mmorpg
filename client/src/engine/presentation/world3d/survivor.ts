@@ -33,6 +33,7 @@ export interface SurvivorPose {
   loaded?: boolean;
   reloading?: boolean;
   shotAge?: number;
+  bladeSlash?: boolean;
   reloadProgress?: number;
   bowDraw?: number;
   knockedOut?: boolean;
@@ -229,7 +230,7 @@ export class SurvivorRig {
       this.previousBowShotAge = shotAge;
     }
     const draw = bowDrawPhase(this.bowReleased ? 0 : pose.bowDraw ?? 1, shotAge);
-    const aimed = grip === 'pistol' || grip === 'longgun' || grip === 'bow';
+    const aimed = !pose.bladeSlash && (grip === 'pistol' || grip === 'longgun' || grip === 'bow');
     this.leftForearm.quaternion.identity(); this.rightForearm.quaternion.identity();
     this.leftHand.quaternion.identity(); this.rightHand.quaternion.identity();
     this.stride += (moving - this.stride) * (1 - Math.exp(-dt * 14));
@@ -335,7 +336,7 @@ export class SurvivorRig {
     const socket = swimmingWithTorch || this.weapon.userData.primaryHand === 'left' ? this.leftHandSocket : this.handSocket;
     if (this.weapon.parent !== socket) socket.add(this.weapon);
     if (this.swimBlend < .1 && !down && this.lifeAmount < .01 && pose.roll <= 0 && !pose.throwAiming && (!action || action.kind.startsWith('fish-'))) {
-      this.updateWeaponGrip(grip, pose, draw);
+      this.updateWeaponGrip(pose.bladeSlash ? 'one' : grip, pose, draw);
     }
     this.actionProps.visible = Boolean(action && ['eat', 'drink', 'bandage'].includes(action.kind));
     if (action) this.updateInteraction(action);

@@ -716,7 +716,10 @@ fn damage_players_in_radius_with_attacker(ctx: &ReducerContext, attacker_id: Ide
         .find(|def| def.name == "Stone Spear") // Use any weapon as placeholder
         .or_else(|| item_defs.iter().next());
     
-    if let Some(item_def) = explosion_item_def {
+    if let Some(mut item_def) = explosion_item_def {
+        item_def.name = "Explosion".into();
+        item_def.damage_type = Some(crate::models::DamageType::Blunt);
+        item_def.bleed_duration_seconds = None;
         for player in ctx.db.player().iter() {
             if player.is_dead {
                 continue;

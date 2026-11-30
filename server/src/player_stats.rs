@@ -973,7 +973,9 @@ pub fn process_player_stats(ctx: &ReducerContext, _schedule: PlayerStatSchedule)
                         player_id, (1.0 - crate::active_effects::COLD_RESISTANCE_REDUCTION) * 100.0, cold_damage);
                 }
                 // <<< END BROTH EFFECT >>>
-                health_change_per_sec -= cold_damage;
+                if !(player.is_on_water && crate::faction_abilities::naval_command(ctx, player_id)) {
+                    health_change_per_sec -= cold_damage * crate::faction_abilities::weather_damage_multiplier(ctx, player_id, (player.position_x, player.position_y));
+                }
             }
         } else if new_warmth < WARMTH_DAMAGE_THRESHOLD {
             if has_cold_immunity {
@@ -999,7 +1001,9 @@ pub fn process_player_stats(ctx: &ReducerContext, _schedule: PlayerStatSchedule)
                         player_id, (1.0 - crate::active_effects::COLD_RESISTANCE_REDUCTION) * 100.0, cold_damage);
                 }
                 // <<< END BROTH EFFECT >>>
-                health_change_per_sec -= cold_damage;
+                if !(player.is_on_water && crate::faction_abilities::naval_command(ctx, player_id)) {
+                    health_change_per_sec -= cold_damage * crate::faction_abilities::weather_damage_multiplier(ctx, player_id, (player.position_x, player.position_y));
+                }
             }
         }
         // <<< END COLD IMMUNITY CHECK >>>
@@ -1040,7 +1044,7 @@ pub fn process_player_stats(ctx: &ReducerContext, _schedule: PlayerStatSchedule)
 
         let health_change = health_change_per_sec * elapsed_seconds;
         let mut final_health = player.health + health_change;
-        final_health = final_health.min(PLAYER_MAX_HEALTH); // Clamp health to max
+        final_health = final_health.min(crate::faction_abilities::max_health(ctx, player_id)); // Clamp health to max
 
         // --- Handle Death ---
         if final_health <= 0.0 && !player.is_dead {

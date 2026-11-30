@@ -5,6 +5,11 @@
 // - Memory Grid gates MID to LATE game upgrades and PASSIVE BONUSES
 // - Rescaled for fast, fun gameplay loop
 
+import factionGrid from '../../../shared/faction-grid.json';
+
+export const FACTION_RESET_COST = factionGrid.factionReset;
+export const FACTION_INVESTMENT = factionGrid.factionInvestment;
+
 export interface MemoryGridNode {
   id: string;
   name: string;
@@ -16,6 +21,7 @@ export interface MemoryGridNode {
   position: { x: number; y: number };
   category: 'tool' | 'weapon' | 'armor' | 'crafting' | 'vehicle' | 'technology' | 'passive';
   icon?: string;
+  ability?: { cooldown: number; duration: number };
   status: 'locked' | 'available' | 'purchased';
   unlocksItems?: string[]; // Items that this node unlocks for crafting
 }
@@ -111,56 +117,13 @@ const SPLIT_OFFSET = 0.25;
 const MELEE_PATH_OFFSET = 0;  // Unused - kept for compatibility
 const MELEE_BRANCH_OFFSET = 0;  // Unused - kept for compatibility
 
-const getCategoryFromId = (nodeId: string): 'tool' | 'weapon' | 'armor' | 'crafting' | 'vehicle' | 'technology' | 'passive' => {
-  // Passive abilities
-  if (nodeId.includes('speed') || nodeId.includes('efficiency') || nodeId.includes('mastery') ||
-      nodeId.includes('resistance') || nodeId.includes('durability') || nodeId.includes('hp') ||
-      nodeId.includes('damage') || nodeId.includes('yield') || nodeId.includes('surge') ||
-      nodeId.includes('bloom') || nodeId.includes('cry') || nodeId.includes('command') ||
-      nodeId.includes('overclock') || nodeId.includes('burst')) {
-    return 'passive';
-  }
-  
-  // Armor
-  if (nodeId.includes('armor') || nodeId.includes('vest') || nodeId.includes('shield') ||
-      nodeId.includes('harness') || nodeId.includes('boots')) {
-    return 'armor';
-  }
-  
-  // Weapons
-  if (nodeId.includes('arrow') || nodeId.includes('crossbow') || nodeId.includes('knife') ||
-      nodeId.includes('makarov') || nodeId.includes('pike') || nodeId.includes('hammer') ||
-      nodeId.includes('cannon') || nodeId.includes('sprayer') || nodeId.includes('smg') ||
-      nodeId.includes('mortar') || nodeId.includes('turret') || nodeId.includes('drone') ||
-      nodeId.includes('round')) {
-    return 'weapon';
-  }
-  
-  // Tools
-  if (nodeId.includes('hatchet') || nodeId.includes('pickaxe') || nodeId.includes('lantern') ||
-      nodeId.includes('flashlight') || nodeId.includes('headlamp') || nodeId.includes('bellows') || nodeId.includes('snorkel') ||
-      nodeId.includes('fishing') || nodeId.includes('bottle')) {
-    return 'tool';
-  }
-  
-  // Crafting/Structures
-  if (nodeId.includes('door') || nodeId.includes('shelter') || nodeId.includes('cauldron') ||
-      nodeId.includes('furnace') || nodeId.includes('barbecue') || nodeId.includes('collector') || nodeId.includes('vat') ||
-      nodeId.includes('factory') || nodeId.includes('table') || nodeId.includes('beacon') ||
-      nodeId.includes('tower') || nodeId.includes('cache')) {
-    return 'crafting';
-  }
-  
-  // Vehicles
-  if (nodeId.includes('raft')) {
-    return 'vehicle';
-  }
-  
-  return 'technology';
+const factionCategories: Record<string, MemoryGridNode['category']> = {
+  armor: 'armor', melee: 'weapon', gun: 'weapon', tool: 'tool',
+  deployable: 'crafting', food: 'crafting', passive: 'passive', ability: 'passive',
 };
 
 // Complete Memory Grid nodes - ONLY REAL ITEMS
-export const MEMORY_GRID_NODES = [
+export const MEMORY_GRID_NODES: MemoryGridNode[] = [
   // ============================================
   // CENTER NODE (FREE)
   // ============================================
@@ -745,233 +708,25 @@ export const MEMORY_GRID_NODES = [
   // Long-term progression over many weeks
   // ============================================
 
-  // BLACK WOLVES - Berserker Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 0;
-    const path = [
-      { id: 'riot-vest', name: 'Riot Vest', description: 'Light assault armor with high mobility', cost: 1600 },
-      { id: 'shock-pike', name: 'Shock Pike', description: 'Electrified melee weapon, stuns targets', cost: 2400 },
-      { id: 'slab-shield', name: 'Slab Shield', description: 'Heavy riot shield, blocks projectiles', cost: 3600 },
-      { id: 'flash-hammer', name: 'Flash Hammer', description: 'Stun grenade launcher attachment', cost: 5600 },
-      { id: 'adrenal-surge', name: 'Adrenal Surge', description: '5s sprint + 30% melee damage, 60s cooldown (Ultimate)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'black-wolves',
-      prerequisites: i === 0 ? ['unlock-black-wolves'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle - 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // BLACK WOLVES - Assassin Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 0;
-    const path = [
-      { id: 'combat-stims', name: 'Combat Stims', description: 'Enhanced movement and reaction time (Passive +10% Speed)', cost: 1600 },
-      { id: 'suppressor-rig', name: 'Suppressor Rig', description: 'Stealth gear for silent takedowns', cost: 2400 },
-      { id: 'grav-boots', name: 'Grav Boots', description: 'Dodge rolls become jumps with extended range', cost: 3600 },
-      { id: 'field-interrogator', name: 'Field Interrogator', description: 'Portable information extraction station', cost: 5600 },
-      { id: 'armor-durability', name: 'Armor Durability', description: 'All equipped armor lasts longer (Passive +25% Durability)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'black-wolves',
-      prerequisites: i === 0 ? ['unlock-black-wolves'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle + 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // HIVE - Industrialist Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = Math.PI / 3;
-    const path = [
-      { id: 'spore-grain-vat', name: 'Spore Grain Vat', description: 'Produces specialized bio-materials', cost: 1600 },
-      { id: 'slime-furnace', name: 'Slime Furnace', description: 'Process organic materials into fuel', cost: 2400 },
-      { id: 'chameleon-harness', name: 'Chameleon Harness', description: 'Adaptive camouflage system', cost: 3600 },
-      { id: 'mealworm-factory', name: 'Mealworm Factory', description: 'Compact bio-farm producing efficient protein', cost: 5600 },
-      { id: 'crafting-speed-hive', name: 'Crafting Speed', description: 'All crafting operations faster (Passive +20% Speed)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'hive',
-      prerequisites: i === 0 ? ['unlock-hive'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle - 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // HIVE - Toxicologist Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = Math.PI / 3;
-    const path = [
-      { id: 'venom-knife', name: 'Venom Knife', description: 'Poison-coated blade, DoT damage', cost: 1600 },
-      { id: 'poison-resistance', name: 'Poison Resistance', description: 'Reduced toxin damage (Passive +15% Resistance)', cost: 2400 },
-      { id: 'acid-sprayer', name: 'Acid Sprayer', description: 'Chemical weapon that melts through armor', cost: 3600 },
-      { id: 'toxic-coating', name: 'Toxic Coating', description: 'Apply poison coating to any projectiles', cost: 5600 },
-      { id: 'toxic-bloom', name: 'Toxic Bloom', description: 'AoE slowing mist for 8s, 60s cooldown (Ultimate)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'hive',
-      prerequisites: i === 0 ? ['unlock-hive'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle + 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // UNIVERSITY - Engineer Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 2 * Math.PI / 3;
-    const path = [
-      { id: 'auto-turret', name: 'Auto-Turret', description: 'Automated defense system', cost: 1600 },
-      { id: 'scanner-drone', name: 'Scanner Drone', description: 'Autonomous resource detection', cost: 2400 },
-      { id: 'repair-swarm', name: 'Repair Swarm', description: 'Deployable structure maintenance bots', cost: 3600 },
-      { id: 'stabilizer-field', name: 'Stabilizer Field', description: 'Area protection from environmental damage', cost: 5600 },
-      { id: 'fabricator-burst', name: 'Fabricator Burst', description: 'Complete next craft instantly, 60s cooldown (Ultimate)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'university',
-      prerequisites: i === 0 ? ['unlock-university'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle - 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // UNIVERSITY - Scholar Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 2 * Math.PI / 3;
-    const path = [
-      { id: 'logic-furnace', name: 'Logic Furnace', description: 'AI-assisted material processing', cost: 1600 },
-      { id: 'bioprinter-table', name: 'Bioprinter Table', description: '3D print organic materials and food', cost: 2400 },
-      { id: 'geneforge-vat', name: 'GeneForge Vat', description: 'Advanced biological material synthesis', cost: 3600 },
-      { id: 'mining-efficiency-ii', name: 'Mining Efficiency II', description: 'Extract more resources (Passive +35% Yield)', cost: 5600 },
-      { id: 'crafting-speed-uni', name: 'Crafting Speed', description: 'Enhanced manufacturing (Passive +25% Speed)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'university',
-      prerequisites: i === 0 ? ['unlock-university'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle + 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // DATA ANGELS - Netrunner Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = Math.PI;
-    const path = [
-      { id: 'jammer-tower', name: 'Jammer Tower', description: 'Disable electronic devices in area', cost: 1600 },
-      { id: 'ghost-uplink', name: 'Ghost Uplink', description: 'Remote access to electronic systems', cost: 2400 },
-      { id: 'neurochef-decryptor', name: 'Neurochef Decryptor', description: 'Crack advanced security systems', cost: 3600 },
-      { id: 'drone-hijack', name: 'Hijack Pulse', description: 'Take control of enemy drones and turrets', cost: 5600 },
-      { id: 'hacking-speed', name: 'Hacking Speed', description: 'Faster infiltration (Passive +25% Speed)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'data-angels',
-      prerequisites: i === 0 ? ['unlock-data-angels'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle - 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // DATA ANGELS - Phantom Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = Math.PI;
-    const path = [
-      { id: 'backdoor-cloak', name: 'Backdoor Cloak', description: '5-second invisibility device', cost: 1600 },
-      { id: 'signal-scrubber', name: 'Signal Scrubber', description: 'Mobile electronic countermeasures', cost: 2400 },
-      { id: 'memory-leech', name: 'Memory Leech', description: 'Extract info from defeated enemies', cost: 3600 },
-      { id: 'movement-speed-da', name: 'Movement Speed', description: 'Enhanced mobility (Passive +18% Speed)', cost: 5600 },
-      { id: 'overclock', name: 'Overclock', description: '10s invisibility to turrets & drones, 60s cooldown (Ultimate)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'data-angels',
-      prerequisites: i === 0 ? ['unlock-data-angels'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle + 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // BATTALION - Colonel Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 4 * Math.PI / 3;
-    const path = [
-      { id: 'battalion-smg', name: 'Battalion SMG', description: 'Military-grade submachine gun', cost: 1600 },
-      { id: 'mortar-nest', name: 'Mortar Nest', description: 'Indirect fire support weapon', cost: 2400 },
-      { id: 'fragment-armor', name: 'Fragment Armor', description: 'Heavy armor with explosive resistance', cost: 3600 },
-      { id: 'ammo-press', name: 'Military Ammo Press', description: 'High-grade ammunition production', cost: 5600 },
-      { id: 'ranged-damage', name: 'Ranged Damage', description: 'All projectiles deal more (Passive +25% Damage)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'battalion',
-      prerequisites: i === 0 ? ['unlock-battalion'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle - 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // BATTALION - Tactician Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 4 * Math.PI / 3;
-    const path = [
-      { id: 'tactical-optics', name: 'Tactical Optics', description: 'Extended range and accuracy (Passive +25% Range)', cost: 1600 },
-      { id: 'supply-cache', name: 'Supply Cache', description: 'Deployable ammo and medical depot', cost: 2400 },
-      { id: 'field-ration-kit', name: 'Field Ration Kit', description: 'Efficient nutrition for operations', cost: 3600 },
-      { id: 'max-hp', name: 'Max HP', description: 'Enhanced conditioning (Passive +20% Health)', cost: 5600 },
-      { id: 'rally-cry', name: 'Rally Cry', description: 'Allies gain +25% reload, -20% recoil for 20s, 60s cooldown (Ultimate)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'battalion',
-      prerequisites: i === 0 ? ['unlock-battalion'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle + 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // ADMIRALTY - Captain Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 5 * Math.PI / 3;
-    const path = [
-      { id: 'tide-beacon', name: 'Tide Beacon', description: 'Maritime spawn point and navigation aid', cost: 1600 },
-      { id: 'storm-sail-raft', name: 'Storm Sail Raft', description: 'Fast water transportation', cost: 2400 },
-      { id: 'net-cannon', name: 'Net Cannon', description: 'Fishing and entanglement weapon', cost: 3600 },
-      { id: 'luminous-buoy', name: 'Luminous Buoy', description: 'Mini-lighthouse for navigation', cost: 5600 },
-      { id: 'naval-command', name: 'Naval Command', description: 'Allied vessels gain speed, cold immunity (Passive)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'admiralty',
-      prerequisites: i === 0 ? ['unlock-admiralty'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle - 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })(),
-
-  // ADMIRALTY - Storm Caller Path (Total: 23200 shards)
-  ...(() => {
-    const baseAngle = 5 * Math.PI / 3;
-    const path = [
-      { id: 'saltwater-desal', name: 'Saltwater Desal', description: 'Convert seawater to drinking water', cost: 1600 },
-      { id: 'weathercock-tower', name: 'Weathercock Tower', description: 'Force moderate rain in area, boost crop yield', cost: 2400 },
-      { id: 'weather-resistance', name: 'Weather Resistance', description: 'Reduced environmental damage (Passive +15%)', cost: 3600 },
-      { id: 'tide-gauge', name: 'Tide Gauge', description: 'Positive crop growth during any weather condition', cost: 5600 },
-      { id: 'tempest-call', name: 'Tempest Call', description: 'Summon heavy storm, damages enemies and crops, 90s cooldown (Ultimate)', cost: 10000 }
-    ];
-    return path.map((node, i) => ({
-      id: node.id, name: node.name, description: node.description, cost: node.cost,
-      tier: 7 + i, faction: 'admiralty',
-      prerequisites: i === 0 ? ['unlock-admiralty'] : [path[i - 1].id],
-      position: getRadialPosition(baseAngle + 0.3, 900 + (i * 120)),
-      category: getCategoryFromId(node.id), status: 'locked' as const
-    }));
-  })()
+  ...factionGrid.paths.flatMap((path, pathIndex) =>
+    path.nodes.map((node, tier): MemoryGridNode => {
+      const angle = Math.floor(pathIndex / 2) * Math.PI / 3 + (pathIndex % 2 === 0 ? -0.3 : 0.3);
+      return {
+        id: node.id,
+        name: node.name,
+        description: node.description,
+        cost: node.cost,
+        tier: 9 + tier,
+        faction: path.faction,
+        prerequisites: [tier === 0 ? `unlock-${path.faction}` : path.nodes[tier - 1].id],
+        position: getRadialPosition(angle, 900 + tier * 120),
+        category: factionCategories[node.kind],
+        status: 'locked',
+        unlocksItems: node.items,
+        ability: node.duration && node.cooldown ? { duration: node.duration, cooldown: node.cooldown } : undefined,
+      };
+    })
+  ),
 ];
 
 export const getNodesByTier = (tier: number): MemoryGridNode[] => {
@@ -996,32 +751,12 @@ export const isNodeAvailable = (nodeId: string, purchasedNodes: Set<string>, tot
   const node = MEMORY_GRID_NODES.find(n => n.id === nodeId);
   if (!node) return false;
   
-  if (nodeId.includes('unlock-')) {
-    // TEMPORARILY DISABLED FOR v1.0 - Coming soon after early access ends
-    // TODO: Uncomment this code when enabling faction unlocks
-    /*
-    // First check: Has the player already unlocked a DIFFERENT faction?
-    // If so, this faction unlock is NOT available (must reset first)
-    for (const factionId of FACTION_UNLOCK_NODES) {
-      if (purchasedNodes.has(factionId)) {
-        // Player already has a faction unlocked - other factions are NOT available
-        return false;
-      }
-    }
-    
-    // Second check: Requires spending 8000 total shards on core grid
-    // Note: This check is handled server-side, but we check here for UI display
-    // The server will enforce the actual requirement
-    const MIN_TOTAL_SHARDS = 8000;
-    if (totalShardsSpent < MIN_TOTAL_SHARDS) {
-      return false; // Not enough total shards spent
-    }
-    
-    return true; // No faction unlocked yet and enough shards spent
-    */
-    return false; // Disabled - coming soon in v1.0
+  if (purchasedNodes.has(nodeId)) return false;
+  if (nodeId.startsWith('unlock-')) {
+    return totalShardsSpent >= FACTION_INVESTMENT
+      && !FACTION_UNLOCK_NODES.some(id => purchasedNodes.has(id));
   }
-  
+
   return node.prerequisites.some((prereqId: string) => purchasedNodes.has(prereqId));
 };
 
@@ -1085,6 +820,9 @@ export const ITEM_TO_NODE_MAP: Record<string, string> = {
   
   // Tier 7 items
   'PP-91 KEDR': 'pp91-kedr',
+  ...Object.fromEntries(factionGrid.paths.flatMap(path =>
+    path.nodes.flatMap(node => node.items.map(item => [item, node.id]))
+  )),
 };
 
 // ALWAYS CRAFTABLE (not in ITEM_TO_NODE_MAP):

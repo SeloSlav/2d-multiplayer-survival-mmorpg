@@ -15,6 +15,7 @@ import { useGameplaySession } from '../contexts/GameplaySessionContext';
 import { useGameplayMovement } from '../contexts/GameplayMovementContext';
 import { playImmediateSound } from '../hooks/useSoundSystem';
 import { useGameScreenWorldTables, useLocalPlayer, useUITable } from '../engine/react/selectors';
+import { bindFactionTalent, factionErrorMessage, useFactionWorld } from '../engine/runtime/factionWorld';
 import './InterfaceContainer.css';
 
 /** Cairns tab is hidden for now - graphical placeholders only. Set false to re-enable. */
@@ -116,6 +117,13 @@ const InterfaceContainer: React.FC<InterfaceContainerProps> = ({
   
   // Get SpacetimeDB connection
   const connection = useGameConnection();
+  const factionWorld = useFactionWorld(connection.connection);
+  const [factionFeedback, setFactionFeedback] = useState('');
+  const talentReadyAt = useMemo(() => new Map(
+    Array.from(factionWorld.effects.values())
+      .filter(effect => effect.playerId.toHexString() === connection.dbIdentity?.toHexString())
+      .map(effect => [effect.kind, Number(effect.readyAt.microsSinceUnixEpoch / 1000n)] as const)
+  ), [factionWorld.effects, connection.dbIdentity]);
   const localPlayer = useLocalPlayer(connection.dbIdentity?.toHexString() ?? null);
   const playerPosition = predictedPosition ?? (localPlayer ? { x: localPlayer.positionX, y: localPlayer.positionY } : null);
   
@@ -255,12 +263,14 @@ const InterfaceContainer: React.FC<InterfaceContainerProps> = ({
     }
     
     try {
+      setFactionFeedback('');
       // Call server reducer to purchase node
       await connection.connection.reducers.purchaseMemoryGridNode({ nodeId: node.id });
       playImmediateSound('unlock_sound', 1.0);
       console.log(`✅ Successfully purchased memory grid node: ${node.name}`);
       setTimeout(() => updateMemoryGridData(), 100);
     } catch (error) {
+      setFactionFeedback(factionErrorMessage(error));
       console.error(`❌ Failed to purchase ${node.name}:`, error);
     }
   }, [connection, updateMemoryGridData, playImmediateSound]);
@@ -273,6 +283,7 @@ const InterfaceContainer: React.FC<InterfaceContainerProps> = ({
     }
     
     try {
+      setFactionFeedback('');
       // Call server reducer to reset faction
       await connection.connection.reducers.resetFaction({});
       console.log('✅ Attempting to reset faction on server');
@@ -281,6 +292,7 @@ const InterfaceContainer: React.FC<InterfaceContainerProps> = ({
       // Trigger an update manually for immediate feedback
       setTimeout(() => updateMemoryGridData(), 100);
     } catch (error) {
+      setFactionFeedback(factionErrorMessage(error));
       console.error('❌ Failed to reset faction:', error);
     }
   }, [connection, updateMemoryGridData]);
@@ -809,6 +821,14 @@ const InterfaceContainer: React.FC<InterfaceContainerProps> = ({
               })()}
               onNodePurchase={handleNodePurchase}
               onFactionReset={handleFactionReset}
+              talentReadyAt={talentReadyAt}
+              actionFeedback={factionFeedback}
+              onTalentActivate={(node) => {
+                const identity = connection.dbIdentity;
+                if (!identity) return;
+                bindFactionTalent(identity.toHexString(), node.id);
+                setFactionFeedback(`${node.name} is bound to X.`);
+              }}
             />
             {/* Show loading overlay when fetching memory data */}
             {isLoadingMemoryData && (

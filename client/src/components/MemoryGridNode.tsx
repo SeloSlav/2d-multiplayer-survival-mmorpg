@@ -81,10 +81,8 @@ const MemoryGridNodeComponent: React.FC<MemoryGridNodeProps> = ({
   const colors = useMemo(() => {
     const faction = node.faction ? FACTIONS[node.faction] : null;
     
-    // Special styling for unlock nodes - Keep faction colors but locked for "coming soon"
-    if (isUnlockNode) {
+    if (isUnlockNode && node.status === 'locked') {
       const unlockColor = faction ? faction.color : '#f59e0b'; // Golden amber if no faction color
-      // All unlock nodes are locked for "coming soon" but use faction colors
       return {
         fill: `${unlockColor}60`, // Semi-transparent for locked unlock nodes
         stroke: unlockColor,
@@ -360,4 +358,4 @@ export default React.memo(MemoryGridNodeComponent, (prevProps, nextProps) => {
     prevProps.onNodeClick === nextProps.onNodeClick &&
     prevProps.onNodeHover === nextProps.onNodeHover
   );
-}); 
+});

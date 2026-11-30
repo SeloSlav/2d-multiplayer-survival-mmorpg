@@ -14,6 +14,10 @@ import {
   buildCampfireBurningStateMap,
 } from '../../utils/renderers/campfireSmokePlumeReach';
 import { buildTorchFireGpuOverlayEmitters } from '../../utils/renderers/torchFireOverlayEmitters';
+import { factionSnapshot } from '../runtime/factionWorld';
+import { paintFactionWorld } from '../presentation/world2d/paintFactionWorld';
+import { applyScopeProjection, drawScopeIndicator } from '../presentation/scopeProjection';
+import { monumentJobsSnapshot } from '../runtime/monumentJobs';
 import {
   renderTranslatedWorldExtrasUnderCampfireOverlay,
   renderTranslatedWorldExtrasOverCampfireOverlay,
@@ -36,6 +40,19 @@ function resolveSwimmingPlayersForBottomHalf(ySortedEntities: any[], refList: an
     if (!map.has(id)) map.set(id, p);
   }
   return Array.from(map.values());
+}
+
+const scopedWorldCanvases = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+function getScopedWorldCanvas(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  let world = scopedWorldCanvases.get(canvas);
+  if (!world) {
+    world = document.createElement('canvas');
+    scopedWorldCanvases.set(canvas, world);
+  }
+  if (world.width !== canvas.width) world.width = canvas.width;
+  if (world.height !== canvas.height) world.height = canvas.height;
+  return world;
 }
 
 export function renderGameCanvasFrame(args: any): void {
@@ -235,10 +252,13 @@ export function renderGameCanvasFrame(args: any): void {
     return;
   }
 
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
+  const display = canvas.getContext('2d');
+  if (!display) {
     return;
   }
+  const zoom = args.scopeZoom ?? 1;
+  const scopedWorld = zoom === 1 ? null : getScopedWorldCanvas(canvas);
+  const ctx = scopedWorld?.getContext('2d') ?? display;
 
   beginProjectileRenderPass(frameStartTime);
 
@@ -246,8 +266,8 @@ export function renderGameCanvasFrame(args: any): void {
   const currentWorldMouseX = worldMousePosRef.current.x;
   const currentWorldMouseY = worldMousePosRef.current.y;
   const currentBuildTargeting = buildTargetingRef?.current;
-  const currentCameraOffsetX = cameraOffsetRef.current.x + shakeOffsetXRef.current;
-  const currentCameraOffsetY = cameraOffsetRef.current.y + shakeOffsetYRef.current;
+  const currentCameraOffsetX = args.scopeCamera?.x ?? cameraOffsetRef.current.x + shakeOffsetXRef.current;
+  const currentCameraOffsetY = args.scopeCamera?.y ?? cameraOffsetRef.current.y + shakeOffsetYRef.current;
   const currentPredictedPosition = predictedPositionRef.current;
   const currentLocalFacingDirection = localFacingDirectionRef.current;
   const localPredictedDodgeRollVisualState = getCurrentDodgeRollVisualNow?.() ?? null;
@@ -256,7 +276,15 @@ export function renderGameCanvasFrame(args: any): void {
   const currentIdleAnimationFrame = idleAnimationFrameRef.current;
   const currentInterpolatedClouds = interpolatedCloudsRef.current;
   const currentCycleProgress = cycleProgressRef.current;
-  const currentYSortedEntities = ySortedEntitiesRef.current;
+  const factionWorld = factionSnapshot(connection);
+  const cloaked = new Set(Array.from(factionWorld.effects.values())
+    .filter(row => row.kind === 'backdoor-cloak' && Number(row.activeUntil.microsSinceUnixEpoch / 1000n) > nowMs)
+    .map(row => row.playerId.toHexString()));
+  let currentYSortedEntities = cloaked.size === 0 ? ySortedEntitiesRef.current
+    : ySortedEntitiesRef.current.filter((entry: any) => {
+        const id = entry.entity?.identity?.toHexString?.();
+        return !['player', 'swimmingPlayerTopHalf'].includes(entry.type) || id === localPlayerId || !cloaked.has(id);
+      });
   const viewBounds = getViewBounds(currentCameraOffsetX, currentCameraOffsetY, currentCanvasWidth, currentCanvasHeight);
   const rd = renderGameDepsRef.current;
   const LOCAL_WATER_ENTRY_FULL_SPRITE_GRACE_MS = 250;
@@ -440,6 +468,20 @@ export function renderGameCanvasFrame(args: any): void {
 
   if (!isSnorkeling && footprintsEnabled) {
     renderAllFootprints(ctx, viewBounds, nowMs);
+  }
+  if (!isSnorkeling) paintFactionWorld(ctx, factionWorld, viewBounds, nowMs);
+  if (!isSnorkeling) {
+    const visibleContacts = Array.from(monumentJobsSnapshot(connection).npcs.values()).filter(npc =>
+      npc.posX >= viewBounds.minX - 100 && npc.posX <= viewBounds.maxX + 100
+      && npc.posY >= viewBounds.minY - 100 && npc.posY <= viewBounds.maxY + 100);
+    if (visibleContacts.length) {
+      currentYSortedEntities = [...currentYSortedEntities];
+      for (const npc of visibleContacts) {
+        const index = currentYSortedEntities.findIndex((entry: any) => (entry._ySortKey ?? entry.yPosition ?? 0) > npc.posY);
+        currentYSortedEntities.splice(index < 0 ? currentYSortedEntities.length : index, 0,
+          { type: 'neutralNpc', entity: npc, yPosition: npc.posY });
+      }
+    }
   }
   const _t2a = mark(showFpsProfiler);
 
@@ -690,8 +732,18 @@ export function renderGameCanvasFrame(args: any): void {
 
   ctx.restore();
 
+  if (scopedWorld && ctx !== display) {
+    display.clearRect(0, 0, currentCanvasWidth, currentCanvasHeight);
+    display.save();
+    applyScopeProjection(display, currentCanvasWidth, currentCanvasHeight, zoom);
+    display.imageSmoothingEnabled = false;
+    display.drawImage(scopedWorld, 0, 0, currentCanvasWidth, currentCanvasHeight);
+    display.restore();
+  }
+
   renderScreenSpaceWorldEffects({
-    ctx,
+    ctx: display,
+    zoom,
     localPlayer,
     chunkWeather,
     currentPredictedPosition,
@@ -724,7 +776,8 @@ export function renderGameCanvasFrame(args: any): void {
   const _t3g = mark(showFpsProfiler);
 
   const { frameTime } = renderLateFramePasses({
-    ctx,
+    ctx: display,
+    zoom,
     frameStartTime,
     showFpsProfiler,
     timingMarks: {
@@ -803,6 +856,7 @@ export function renderGameCanvasFrame(args: any): void {
     isProfilerRecording,
     ySortedEntityCount: currentYSortedEntities.length,
   });
+  drawScopeIndicator(display, currentCanvasWidth, currentCanvasHeight, zoom);
 
   if (ENABLE_LAG_DIAGNOSTICS) {
     perfProfilingRef.current.totalFrameTime += frameTime;

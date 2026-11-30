@@ -261,6 +261,7 @@ function App() {
                     <Router>
                         <Routes>
                             <Route path="/" element={<AppErrorBoundary><AppContent /></AppErrorBoundary>} />
+                            <Route path="/callback" element={<AppErrorBoundary><AppContent /></AppErrorBoundary>} />
                             <Route path="/blog" element={<BlogPage />} />
                             <Route path="/blog/:slug" element={<BlogPostPage />} />
                             <Route path="/privacy" element={<PrivacyPage />} />

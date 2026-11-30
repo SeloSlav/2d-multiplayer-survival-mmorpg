@@ -138,6 +138,7 @@ function resolveUpdater<T>(updater: StateUpdater<T>, current: T): T {
 }
 
 export class GameCanvasInputRuntime {
+  scopeHeld = false;
   private state: GameCanvasInputRuntimeState = {
     ...INITIAL_INPUT_RUNTIME_STATE,
     optimisticProjectiles: new Map(),

@@ -20,6 +20,7 @@ import { getPaintedScenerySource } from './paintedScenery';
 import { getWardrobeSprite } from './cutoutWardrobe';
 import { imageManager } from '../../../utils/renderers/imageManager';
 import type { ItemDefinition } from '../../../generated/types';
+import { factionItemIcon } from '../factionAppearance';
 
 const urls = {
   supplies: suppliesUrl, trophies: trophiesUrl, materials: materialsUrl, forage: forageUrl,
@@ -80,6 +81,11 @@ export function getPaintedGear(name: string): GearSprite | null {
 }
 
 export function getPaintedItemArt(item: Pick<ItemDefinition, 'name' | 'iconAssetName'>): GearSprite | null {
+  const factionArt = factionItemIcon(item.iconAssetName);
+  if (factionArt) {
+    imageManager.preloadImage(factionArt);
+    return asGearSprite(imageManager.getImage(factionArt));
+  }
   const gear = getPaintedGear(item.name) ?? getWardrobeSprite(item.name, 'front') ?? getWardrobeSprite(item.name, 'back');
   if (gear) return gear;
   const key = item.iconAssetName?.replace(/\.png$/i, '');
@@ -151,6 +157,13 @@ function spearGrip(x: number): GearGrip {
 // Mounts are measured on the cropped art. The legacy sprites use separate
 // anchors because they are diagonal and include transparent padding.
 const armoryGrips: Record<string, GearGrip | undefined> = {
+  'Black Wolf Gunblade': { grip: [0.46, 0.60], size: 66, mode: 'aim', twoHanded: true },
+  'Flash Hammer': { grip: [0.42, 0.65], size: 49, mode: 'aim', twoHanded: true },
+  'Battalion SMG': { grip: [0.41, 0.65], size: 50, mode: 'aim', twoHanded: true },
+  'Acid Sprayer': { grip: [0.35, 0.60], size: 47, mode: 'aim', twoHanded: true },
+  'Net Cannon': { grip: [0.41, 0.65], size: 54, mode: 'aim', twoHanded: true },
+  'Shock Pike': { grip: [0.48, 0.72], size: 68, mode: 'thrust', artAngle: Math.PI / 2, twoHanded: true },
+  'Venom Knife': uprightGrip(0.5, 0.73, 33),
   'Naval Cutlass': uprightGrip(0.39, 0.82, 45),
   'AK74 Bayonet': uprightGrip(0.5, 0.81, 32),
   'Engineers Maul': uprightGrip(0.49, 0.76, 45),

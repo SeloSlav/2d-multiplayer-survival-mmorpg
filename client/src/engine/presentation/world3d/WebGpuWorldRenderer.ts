@@ -23,6 +23,7 @@ import { COMPOUND_BUILDINGS, getBuildingWorldPosition } from '../../../config/co
 import { createFurnace, createBarbecue, createLantern, createHearth, createBrothPot, createSleepingBag, createStash, createShelter, createRainCollector, CAMP_MODEL_TABLES } from './campModels';
 import { ModelKit } from './modelKit';
 import { SurvivorRig } from './survivor';
+import { monumentContactFacing, monumentContactOutfit } from '../monumentContacts';
 import { RangedAnimationTimeline, reloadPhase, timestampMs } from './actorAnimation';
 import { actorInteraction } from './interactionAnimation';
 import { FootContactEffects3d } from './FootContactEffects3d';
@@ -75,6 +76,8 @@ import {
 } from './visualContract';
 import type { PresentationStatus, VisualDebugMode } from './visualContract';
 import type { PresentationEntity as Row } from './presentationEntity';
+import { createFactionField, createFactionModel } from './factionModels';
+import { factionDeviceLight, factionFieldVisuals } from '../factionEffects';
 
 export interface World3dFrame {
   width: number;
@@ -121,7 +124,7 @@ const STATIC_TABLES = [
   'trees', 'stones', 'campfires', 'woodenStorageBoxes', 'barrels', 'foundationCells',
   'wallCells', 'harvestableResources', 'fences', 'doors', ...CAMP_MODEL_TABLES, ...NATURAL_OBJECT_TABLES,
   'droppedItems', 'monumentParts', 'alkStations', 'turrets',
-  'playerCorpses', 'placedExplosives',
+  'playerCorpses', 'placedExplosives', 'factionDeployables', 'factionEffects', 'neutralNpcs',
 ] as const;
 const UNFINISHED_TABLES = [
   'plantedSeeds', 'waterPatches',
@@ -631,6 +634,12 @@ export class WebGpuWorldRenderer {
       const isTreeFalling=kind==='trees'&&typeof frame.tables.isTreeFalling==='function'&&Boolean((frame.tables.isTreeFalling as (id:string)=>boolean)(String(mapId)));
       const id = kind === 'players' ? identity(row.identity) || mapId : String(mapId);
       const isLocal = kind === 'players' && id === frame.localPlayerId;
+      const now = frame.nowMs ?? Date.now();
+      if (kind === 'factionEffects' && (!row.kind || !factionFieldVisuals[row.kind] ||
+        Number(row.activeUntil?.microsSinceUnixEpoch ?? 0n) / 1000 <= now)) continue;
+      if (kind === 'players' && !isLocal &&
+        Array.from(rows(frame.tables.factionEffects)).some(([,effect]) => effect.kind === 'backdoor-cloak'
+          && identity(effect.playerId) === id && Number(effect.activeUntil?.microsSinceUnixEpoch ?? 0n) / 1000 > now)) continue;
       if (kind === 'players' && row.isDead && frame.tables.playerCorpses instanceof Map
         && [...frame.tables.playerCorpses.values()].some(corpse => identity(corpse.playerIdentity) === id)) continue;
       const position = isLocal && frame.predictedPosition ? frame.predictedPosition
@@ -672,7 +681,8 @@ export class WebGpuWorldRenderer {
         kind==='droppedItems'?`${row.itemDefId}:${item?.name??''}`:'',
         kind==='monumentParts'?`${row.imagePath}:${row.partType}:${tag(row.monumentType)}:${row.rotationRad??0}`:'',
         kind==='fumaroles'?Boolean(row.isSubmerged):'',kind==='turrets'?Boolean(row.isMonument):'',
-        kind==='alkStations'?row.stationId===0?'central':'station':'',kind==='compoundLandmarks'?row.name:''].join(':');
+        kind==='alkStations'?row.stationId===0?'central':'station':'',kind==='compoundLandmarks'?row.name:'',
+        kind==='factionDeployables'?row.name:'',kind==='factionEffects'?row.kind:''].join(':');
       let visual = this.visuals.get(key);
       if (!visual || visual.signature !== signature) {
         this.frameNewVisuals++;
@@ -696,6 +706,14 @@ export class WebGpuWorldRenderer {
       visual.lastY = displayY;
       const boundary = ['foundationCells', 'wallCells', 'ceilings', 'doors', 'fences'].includes(kind);
       visual.root.position.set(p.x, boundary ? 0 : this.floorAt(position.x, position.y), p.z);
+      if (kind === 'factionDeployables' && row.name && factionDeviceLight(row.name)
+        && Number(row.offlineUntil?.microsSinceUnixEpoch ?? 0n) / 1000 <= now) {
+        fires.push({ position: visual.root.position.clone().add(new Vector3(0,1.3,0)), color: 0x7ccadf, intensity: 1.4, distance: 4.4 });
+      }
+      if (kind === 'factionEffects') {
+        visual.root.rotation.y = time * 0.26;
+        visual.root.scale.setScalar(1 + Math.sin(time * 4) * 0.05);
+      }
       if(COMBAT_FEEDBACK_KINDS.has(kind)&&kind!=='shelters')visual.root.rotation.z=0;
       const kelp = kind === 'harvestableResources' && ['Seaweed','SeaweedBed'].includes(tag(row.plantType));
       const submergedVent = kind === 'fumaroles' && Boolean(row.isSubmerged);
@@ -819,7 +837,12 @@ export class WebGpuWorldRenderer {
       visual.shelter?.update(shelterOwnerInside(row,frame.localPlayerId,frame.predictedPosition),frame.nowMs??Date.now(),Number(row.lastHitTime?.microsSinceUnixEpoch??0n)/1000);
       visual.village?.update(frame.predictedPosition,position,row.rotationRad??0,time);
       if(visual.village&&!hiddenBySurface&&isNightTime(cycleOf(frame)))for(const point of visual.village.nightLights())fires.push({position:point,color:0xffbc73,intensity:3.5});
-      if (visual.survivor) {
+      if (visual.survivor && kind === 'neutralNpcs') {
+        visual.survivor.update({
+          speed: 0, sprinting: false, crouching: false, swimming: false, dead: false, jump: 0, roll: 0, attack: 0,
+          yaw: yaw(monumentContactFacing(position.x, position.y, frame.predictedPosition)), weapon: '', armor: monumentContactOutfit(id),
+        }, dt, time + seedFromId(id) % 17);
+      } else if (visual.survivor) {
         if(row.isSnorkeling){
           const depth=Math.min(.9,Math.max(.35,this.terrainMaterials.depthAt(position.x,position.y)*.65));
           visual.root.position.set(p.x,-depth,p.z-depth/Math.tan(WORLD_3D.elevationRadians));
@@ -839,7 +862,11 @@ export class WebGpuWorldRenderer {
         const reload = reloadPhase(equipment?.reloadStartTimeMs, stats?.magazineReloadTimeSecs || stats?.reloadTimeSecs || 1.3, nowMs);
         const playerCorpse = kind === 'playerCorpses';
         const downAt = timestampMs(playerCorpse ? row.deathTime : row.isDead ? row.deathTimestamp : row.knockedOutAt);
-        const shotAge = this.rangedTimeline.age(id, weapon, Number(equipment?.swingStartTimeMs ?? 0), nowMs);
+        const effects = Array.from(rows(frame.tables.factionEffects), ([, effect]) => effect);
+        const hasEffect = (effectKind: string) => effects.some(effect => effect.kind === effectKind
+          && identity(effect.playerId) === id && Number(effect.activeUntil?.microsSinceUnixEpoch ?? 0n) / 1000 > nowMs);
+        const bladeSlash = weapon === 'Black Wolf Gunblade' && swingAge < swingDuration && hasEffect('gunblade-slash');
+        const shotAge = bladeSlash ? Infinity : this.rangedTimeline.age(id, weapon, Number(equipment?.swingStartTimeMs ?? 0), nowMs);
         visual.survivor.update({ speed, sprinting: Boolean(row.isSprinting), crouching: Boolean(row.isCrouching),
           swimming: Boolean(row.isOnWater || row.isSnorkeling), dead: Boolean(row.isDead || playerCorpse), knockedOut: Boolean(row.isKnockedOut),
           downAge: downAt ? Math.max(0, (nowMs - downAt) / 1000) : undefined,
@@ -853,7 +880,7 @@ export class WebGpuWorldRenderer {
           armor: playerCorpse ? undefined : resolveWornArmor(equipment, frame.tables.inventoryItems instanceof Map ? frame.tables.inventoryItems : undefined,
             definitions instanceof Map ? definitions : undefined),
           torchLit: Boolean(row.isTorchLit && !row.isSnorkeling), headlampLit: Boolean(row.isHeadlampLit && !row.isSnorkeling), loaded: Boolean(equipment?.loadedAmmoCount && equipment?.isReadyToFire),
-          shotAge, reloadProgress: reload, reloading: reload !== undefined,
+          shotAge: hasEffect('rally-buff') ? shotAge / .8 : shotAge, reloadProgress: reload, reloading: reload !== undefined, bladeSlash,
           bowDraw: reload ?? (equipment?.isReadyToFire && equipment?.loadedAmmoCount ? 1 : 0),
           interaction: actorInteraction(frame.tables, id, row, nowMs) }, dt, time);
         if (isLocal && frame.profile) this.canvas.dataset.localAnimation = JSON.stringify(visual.survivor.root.userData.animation);
@@ -944,7 +971,7 @@ export class WebGpuWorldRenderer {
     let door: DoorRig | undefined;
     let shelter: ShelterRig | undefined;
     let village: VillageRig | undefined;
-    if (kind === 'players' || kind === 'playerCorpses') { survivor = new SurvivorRig(this.kit); root = survivor.root; }
+    if (kind === 'players' || kind === 'playerCorpses' || kind === 'neutralNpcs') { survivor = new SurvivorRig(this.kit); root = survivor.root; }
     else if (kind === 'wildAnimals' || kind === 'animalCorpses') {
       const previous = kind === 'animalCorpses' ? this.visuals.get(`wildAnimals:${row.animalId}`) : undefined;
       animal = previous?.animal ?? new AnimalRig(this.kit, tag(row.species ?? row.animalSpecies), seed); root = animal.root;
@@ -981,6 +1008,8 @@ export class WebGpuWorldRenderer {
         else if(kind==='alkStations')prototype=createAlkBuilding(this.kit,row.stationId===0?'central':'station');
         else if(kind==='compoundLandmarks')prototype=createAlkBuilding(this.kit,row.name as AlkAsset);
         else if(kind==='turrets')prototype=createAlkTurret(this.kit,Boolean(row.isMonument));
+        else if (kind === 'factionDeployables') prototype = createFactionModel(this.kit, row.name ?? '');
+        else if (kind === 'factionEffects') prototype = createFactionField(this.kit, row.kind ?? '');
         else if (kind === 'trees') prototype = createTree(this.kit, tag(row.treeType), seed % 8);
         else if (kind === 'placedExplosives') prototype = createPlacedExplosive(this.kit, tag(row.explosiveType) === 'MatriarchWrath');
         else if (kind === 'stones') prototype = createRock(this.kit, tag(row.oreType), seed % 8);

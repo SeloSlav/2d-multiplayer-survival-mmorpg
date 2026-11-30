@@ -15,6 +15,7 @@ import {
     SovaMessageAdderFn
 } from '../hooks/useSovaTutorials';
 import { useQuestUiTables } from '../engine/react/selectors';
+import { MonumentJobJournal } from './MonumentJobs';
 
 // Helper: get human-readable label for quest objective (e.g. "Beach Lyme Grass", "Plant Fiber", "Wood")
 function getObjectiveLabel(quest: TutorialQuestDefinition, which: 'primary' | 'secondary'): string {
@@ -136,7 +137,7 @@ const QuestsPanel: React.FC<QuestsPanelProps> = ({
     }, [isOpen, onClose]);
 
     // Tab state
-    const [activeTab, setActiveTab] = useState<'mission' | 'daily' | 'audio'>('mission');
+    const [activeTab, setActiveTab] = useState<'mission' | 'daily' | 'audio' | 'monuments'>('mission');
 
     if (!isOpen) return null;
 
@@ -418,6 +419,20 @@ const QuestsPanel: React.FC<QuestsPanelProps> = ({
                         )}
                     </button>
 
+                    <button
+                        type="button"
+                        onClick={() => setActiveTab('monuments')}
+                        style={{
+                            flex: 1, padding: isMobile ? '12px 8px' : '16px 12px',
+                            background: activeTab === 'monuments' ? 'rgba(80, 200, 175, 0.16)' : 'transparent',
+                            border: 0, borderBottom: `3px solid ${activeTab === 'monuments' ? '#70cbb6' : 'transparent'}`,
+                            color: activeTab === 'monuments' ? '#ace4d5' : '#9ca3af',
+                            font: `${isMobile ? '10px' : '12px'} ${UI_FONT_FAMILY}`, cursor: 'pointer',
+                        }}
+                    >
+                        Village Jobs
+                    </button>
+
                     {/* Audio Tutorials Tab */}
                     <button
                         onClick={() => setActiveTab('audio')}
@@ -485,6 +500,8 @@ const QuestsPanel: React.FC<QuestsPanelProps> = ({
                     }}
                     onWheel={(e) => e.stopPropagation()}
                 >
+                    {activeTab === 'monuments' && <MonumentJobJournal />}
+
                     {/* Primary Mission Tab Content */}
                     {activeTab === 'mission' && (
                         <>

@@ -1,6 +1,7 @@
 // client/src/utils/itemIconUtils.ts
 
 import { paintedInventoryIcons } from '../engine/presentation/world2d/paintedInventoryIcons';
+import { factionItemIcon } from '../engine/presentation/factionAppearance';
 import { isWebGpuWorldEnabled, subscribeWorldRenderer } from '../engine/presentation/world3d/rendererRollout';
 
 // Import default/error icon
@@ -1295,6 +1296,9 @@ export function getItemIcon(assetName: string | undefined | null, context?: Item
         return errorIcon; // Return error icon if assetName is missing
     }
     
+    const factionIcon = factionItemIcon(assetName);
+    if (factionIcon) return factionIcon;
+
     // Context-specific overrides: crafting menus show lit versions, dropped items show off versions
     if (context === 'crafting') {
         if (assetName === 'torch.png') return itemIcons['torch_on.png'] ?? torchFlameIcon;

@@ -2,9 +2,11 @@ import { renderScreenSpaceWeather } from './renderScreenSpaceWeather';
 export { renderScreenSpaceWeather } from './renderScreenSpaceWeather';
 import { renderWardRadius, LANTERN_TYPE_LANTERN } from '../../utils/renderers/lanternRenderingUtils';
 import { renderStatusOverlayPasses } from './renderStatusOverlayPasses';
+import { applyScopeProjection } from '../presentation/scopeProjection';
 
 interface RenderScreenSpaceWorldEffectsOptions {
   ctx: CanvasRenderingContext2D;
+  zoom?: number;
   localPlayer: any;
   chunkWeather: Map<string, any> | undefined;
   currentPredictedPosition: { x: number; y: number } | null;
@@ -44,6 +46,7 @@ interface RenderScreenSpaceWorldEffectsOptions {
 
 export function renderScreenSpaceWorldEffects({
   ctx,
+  zoom = 1,
   localPlayer,
   chunkWeather,
   currentPredictedPosition,
@@ -75,6 +78,8 @@ export function renderScreenSpaceWorldEffects({
 }: RenderScreenSpaceWorldEffectsOptions): void {
   renderScreenSpaceWeather({ ctx, localPlayer, chunkWeather, currentPredictedPosition, worldState, showPrecipitation, isSnorkeling, currentCameraOffsetX, currentCameraOffsetY, currentCanvasWidth, currentCanvasHeight, deltaTimeMs, stormAtmosphereEnabled, currentCycleProgress });
 
+  ctx.save();
+  applyScopeProjection(ctx, currentCanvasWidth, currentCanvasHeight, zoom);
   if (resolvedOverlayRgba !== 'transparent' && resolvedOverlayRgba !== 'rgba(0,0,0,0.00)' && maskCanvas) {
     redrawMask({
       cameraOffsetX: currentCameraOffsetX,
@@ -124,6 +129,7 @@ export function renderScreenSpaceWorldEffects({
     renderParticles(ctx, hostileDeathParticles);
     ctx.restore();
   }
+  ctx.restore();
 
   renderStatusOverlayPasses({
     ctx,

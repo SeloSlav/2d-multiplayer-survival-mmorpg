@@ -43,8 +43,10 @@ export function resolveProjectileGravityState(
     const weaponDef = itemDefinitions.get(projectile.itemDefId.toString());
     if (weaponDef?.name === 'Crossbow' || weaponDef?.name === 'Hunting Bow') {
       gravityMultiplier = PROJECTILE_STRAIGHT_LINE_GRAVITY_MULTIPLIER;
-    } else if (weaponDef?.name === 'Makarov PM' || weaponDef?.name === 'PP-91 KEDR') {
+    } else if (weaponDef?.name && ['Makarov PM', 'PP-91 KEDR', 'Black Wolf Gunblade', 'Battalion SMG'].includes(weaponDef.name)) {
       gravityMultiplier = PROJECTILE_FIREARM_GRAVITY_MULTIPLIER;
+      isBullet = true;
+    } else if (weaponDef?.name && ['Flash Hammer', 'Acid Sprayer', 'Net Cannon'].includes(weaponDef.name)) {
       isBullet = true;
     }
   }

@@ -190,6 +190,12 @@ pub fn interact_with_harvestable_resource(ctx: &ReducerContext, resource_id: u64
     } else {
         ctx.rng().gen_range(config.primary_yield.1..=config.primary_yield.2) // Random range
     };
+    let farming_multiplier = if resource.is_player_planted
+        && crate::faction_deployables::wet_weather(ctx, (resource.pos_x, resource.pos_y)) {
+        farming_multiplier * 1.25
+    } else {
+        farming_multiplier
+    };
     let primary_yield_amount = ((base_primary_yield as f32) * farming_multiplier).round() as u32;
 
     // Calculate secondary yield min/max with farming multiplier applied

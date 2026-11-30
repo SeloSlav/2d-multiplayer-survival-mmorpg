@@ -3,6 +3,7 @@ import type { BuildingPlacementState } from '../runtime/buildingPlacementRuntime
 import type { DbConnection } from '../../generated';
 import { FOUNDATION_TILE_SIZE, worldPixelsToFoundationCell, foundationCellToWorldCenter } from '../../config/gameConfig';
 import { getPlacementConfig, snapToPlacementGrid, shouldUseGridSnapping, getPlacementSquareBounds, getBoxTypePlacementConfig, type PlaceablePlacementConfig } from '../../config/placeablePlacementConfig';
+import { isFactionDeployable } from '../presentation/factionAppearance';
 import { isSeedItemValid, requiresWaterPlacement, requiresBeachPlacement, requiresAlpinePlacement, requiresTundraPlacement, isPineconeBlockedOnBeach, isBirchCatkinBlockedOnAlpine, requiresTemperateOnlyPlacement } from '../../utils/plantsUtils';
 import { isWaterTileTag } from '../../utils/tileTypeGuards';
 import { getMonumentRestrictionRadiusForType } from '../../utils/renderers/buildingRestrictionRulesUtils';
@@ -647,6 +648,14 @@ function isWaterPlacementBlocked(connection: DbConnection | null, placementInfo:
     }
 
     // List of items that cannot be placed on water
+    if (isFactionDeployable(placementInfo.itemName)) {
+        const water = isPositionOnWater(connection, worldX, worldY);
+        if (placementInfo.itemName === 'Storm Sail Raft' || placementInfo.itemName === 'Luminous Buoy') return !water;
+        if (placementInfo.itemName === 'Tide Beacon' || placementInfo.itemName === 'Saltwater Desal') {
+            return water || !isPositionOnBeach(connection, worldX, worldY);
+        }
+        return water;
+    }
     const waterBlockedItems = ['Camp Fire', 'Furnace', 'Large Furnace', 'Barbecue', 'Lantern', 'Ancestral Ward', 'Signal Disruptor', 'Memory Resonance Beacon', 'Tallow Steam Turret', 'Wooden Storage Box', 'Large Wooden Storage Box', 'Pantry', 'Compost', 'Tanning Rack', 'Scarecrow', 'Sleeping Bag', 'Stash', 'Shelter', 'Reed Rain Collector', 'Repair Bench', 'Cooking Station', "Babushka's Surprise", "Matriarch's Wrath", 'Wooden Beehive'];
     
     // Seeds that don't require water or beach (most seeds) cannot be planted on water

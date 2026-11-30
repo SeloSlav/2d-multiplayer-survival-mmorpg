@@ -1,5 +1,6 @@
 import type { PlacementPreviewPlan } from '../../placement/placementValidation';
 import type { PresentationEntity as Row } from './presentationEntity';
+import { isFactionDeployable } from '../factionAppearance';
 
 export interface PlacementModel { kind: string; row: Row; unfinished?: string }
 
@@ -18,6 +19,9 @@ export function placementModel(plan: PlacementPreviewPlan): PlacementModel {
     shape: plan.shape, foundationShape: plan.shape, tier: plan.tier, edge: plan.edge, isBurning: false };
   if (plan.kind !== 'item') return { kind: plan.kind === 'foundation' ? 'foundationCells' : plan.kind === 'wall' ? 'wallCells' : 'fences', row };
   const icon = plan.item?.iconAssetName ?? '';
+  if (plan.item?.itemName && isFactionDeployable(plan.item.itemName)) {
+    return { kind: 'factionDeployables', row: { ...row, name: plan.item.itemName } };
+  }
   if (icon in STORAGE_ITEMS) {
     row.boxType = STORAGE_ITEMS[icon];
     row.posY! += row.boxType === 12 ? 152 : row.boxType >= 14 && row.boxType <= 17 ? 48 : 52;

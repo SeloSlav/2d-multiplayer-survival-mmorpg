@@ -58,6 +58,7 @@ export function useGameCanvasOverlayRuntime({
     upgradeMenuWallRef: controllerRuntime.upgradeMenuWallRef,
     upgradeMenuFenceRef: controllerRuntime.upgradeMenuFenceRef,
     pointerSnapshot,
+    competingTargetDistance: controllerRuntime.renderGameDepsRef.current.unifiedInteractableTarget?.distance,
     plantedSeeds,
     wildAnimals,
   };

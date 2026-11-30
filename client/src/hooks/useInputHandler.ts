@@ -30,6 +30,7 @@ import { readLocalPlayerLife, sendAlivePlayerAction } from '../engine/runtime/lo
 import { recordActorInteraction } from '../engine/presentation/world3d/interactionAnimation';
 import { recordPredictedRangedShot } from '../engine/presentation/world3d/actorAnimation';
 import { isThrowableMelee } from '../engine/runtime/throwableMelee';
+import { monumentDialogueOpen, monumentJobsSnapshot, nearestMonumentContact, OPEN_MONUMENT_CONTACT } from '../engine/runtime/monumentJobs';
 import { DbConnection } from '../generated';
 import {
     Player,
@@ -66,6 +67,7 @@ import {
 } from '../types/interactions';
 import type { InteractionTargetRuntimeResult } from '../engine/runtime/interactionTargetRuntime';
 import { hasWaterContent, getWaterContent, getWaterCapacity, isWaterContainer } from '../utils/waterContainerHelpers';
+import { boundFactionTalent, factionErrorMessage, factionFeedback, factionSnapshot, nearestFactionDevice } from '../engine/runtime/factionWorld';
 import { wasAlkPanelJustClosed } from '../components/AlkDeliveryPanel';
 import { CAIRN_LORE_TIDBITS } from '../data/cairnLoreData';
 import { Cairn as SpacetimeDBCairn } from '../generated/types';
@@ -690,9 +692,16 @@ export const useInputHandler = ({
         });
     }, [canvasRef, inputRuntime]);
 
+    const scopedEquipmentId = localPlayerId ? activeEquipments.get(localPlayerId)?.equippedItemInstanceId : undefined;
+    useEffect(() => {
+        inputRuntime.scopeHeld = false;
+    }, [inputRuntime, scopedEquipmentId, isChatting, isGameMenuOpen, isInventoryOpen, isMinimapOpen,
+        isSearchingCraftRecipes, isFishing, placementInfo, localPlayer?.isDead, localPlayer?.isKnockedOut]);
+
     // --- Input Event Handlers ---
     useEffect(() => {
         const handleKeyDown = (event: KeyboardEvent) => {
+            if (monumentDialogueOpen()) return;
             const key = event.key.toLowerCase();
             
             // Enhanced chat input detection to prevent race conditions
@@ -739,6 +748,42 @@ export const useInputHandler = ({
             // This block prevents non-essential game actions from firing while inventory/map is open
             const allowedKeysInUI = ['i', 'tab', 'escape', 'm', 'g']; // 'g' is now allowed
             if ((isInventoryOpen || isMinimapOpen) && !allowedKeysInUI.includes(key)) {
+                return;
+            }
+
+            if (event.code === 'KeyT' && !event.repeat && !isFishing && !placementInfo) {
+                const player = localPlayerRef.current;
+                const equipment = localPlayerId ? activeEquipmentsRef.current.get(localPlayerId) : undefined;
+                const definition = itemDefinitionsRef.current.get(String(equipment?.equippedItemDefId));
+                if (player && !player.isDead && !player.isKnockedOut && !buildingStateRef.current?.isBuilding
+                    && definition?.category.tag === 'RangedWeapon') {
+                    event.preventDefault();
+                    inputRuntime.scopeHeld = true;
+                }
+                return;
+            }
+
+            if (!event.repeat && (key === 'x' || key === 'v')) {
+                const conn = connectionRef.current;
+                const local = localPlayerRef.current;
+                if (!conn || !localPlayerId || !local || local.isDead || local.isKnockedOut) return;
+                if (key === 'x') {
+                    const progress = conn.db.memory_grid_progress.playerId.find(local.identity);
+                    const talent = boundFactionTalent(localPlayerId, new Set(progress?.purchasedNodes.split(',') ?? []));
+                    if (talent) {
+                        event.preventDefault();
+                        void conn.reducers.activateFactionTalent({ nodeId: talent.id })
+                            .then(() => factionFeedback(talent.name))
+                            .catch(error => factionFeedback(factionErrorMessage(error)));
+                    }
+                } else {
+                    const equipment = activeEquipmentsRef.current?.get(localPlayerId);
+                    const definition = equipment?.equippedItemDefId && itemDefinitionsRef.current?.get(String(equipment.equippedItemDefId));
+                    if (definition && definition.name === 'Black Wolf Gunblade') {
+                        event.preventDefault();
+                        void conn.reducers.useEquippedItem({}).catch(error => factionFeedback(factionErrorMessage(error)));
+                    }
+                }
                 return;
             }
 
@@ -1012,12 +1057,34 @@ export const useInputHandler = ({
 
             // Interaction key ('e')
             if (key === 'e' && !event.repeat && inputRuntime.canBeginEHold()) {
-                inputRuntime.beginEHold();
-
+                const contacts = monumentJobsSnapshot(connectionRef.current).npcs;
+                const contact = nearestMonumentContact(contacts.values(), localPlayerRef.current, closestTargetRef.current?.distance);
+                if (contact && !placementInfo && !isFishing) {
+                    event.preventDefault();
+                    inputRuntime.scopeHeld = false;
+                    window.dispatchEvent(new CustomEvent(OPEN_MONUMENT_CONTACT, { detail: contact.id }));
+                    return;
+                }
                 const currentConnection = connectionRef.current;
                 if (!currentConnection?.reducers) return;
 
                 const currentTarget = closestTargetRef.current;
+                const local = localPlayerRef.current;
+                const device = local && localPlayerId && nearestFactionDevice(factionSnapshot(currentConnection), local, localPlayerId);
+                const target = worldMousePosRefInternal.current;
+                const pointingAtDevice = device && target.x !== null && target.y !== null
+                    && Math.hypot(device.posX - target.x, device.posY - target.y) < 70;
+                if (device && (!currentTarget || pointingAtDevice || event.shiftKey)) {
+                    event.preventDefault();
+                    const action = event.shiftKey
+                        ? currentConnection.reducers.pickupFactionDeployable({ deviceId: device.id })
+                        : currentConnection.reducers.operateFactionDeployable({
+                            deviceId: device.id, targetX: target.x ?? device.posX, targetY: target.y ?? device.posY,
+                        });
+                    void action.catch(error => factionFeedback(factionErrorMessage(error)));
+                    return;
+                }
+                inputRuntime.beginEHold();
                 console.log('[E-KeyDown] Current target:', currentTarget ? formatTargetForLogging(currentTarget) : 'null');
 
                 // Set up a timer for ANY potential hold action.
@@ -1220,6 +1287,7 @@ export const useInputHandler = ({
 
         const handleKeyUp = (event: KeyboardEvent) => {
             const key = event.key.toLowerCase();
+            if (event.code === 'KeyT') inputRuntime.scopeHeld = false;
 
             // Movement key handling is now done by useMovementInput hook
             // Only handle non-movement keys here to avoid conflicts
@@ -1535,6 +1603,15 @@ export const useInputHandler = ({
                     //  console.log("[InputHandler DEBUG MOUSEDOWN] Equipped item Def (raw object): ", equippedItemDef);
 
                     if (equippedItemDef) {
+                        if (localPlayerActiveEquipment.equippedItemInstanceId &&
+                            ['Signal Scrubber', 'Neurochef Decryptor'].includes(equippedItemDef.name)) {
+                            inputRuntime.setIsMouseDown(false);
+                            void connectionRef.current?.reducers.useFactionTool({
+                                itemInstanceId: localPlayerActiveEquipment.equippedItemInstanceId,
+                            }).then(() => factionFeedback(equippedItemDef.name))
+                              .catch(error => factionFeedback(factionErrorMessage(error)));
+                            return;
+                        }
                         // console.log("[InputHandler DEBUG MOUSEDOWN] Equipped item name: ", equippedItemDef.name, "Category tag:", equippedItemDef.category?.tag);
 
                         // 1. Ranged Weapon Firing (unified path: click + auto-fire share attemptRangedFire)
@@ -2104,6 +2181,7 @@ export const useInputHandler = ({
 
         // --- Blur Handler ---
         const handleBlur = () => {
+            inputRuntime.scopeHeld = false;
             // console.log(`[E-Timer] *** WINDOW BLUR CLEARING TIMER *** Timer ID: ${inputRuntime.getEHoldTimerDebugValue()}`);
             // REMOVED Sprinting logic from blur handler.
             inputRuntime.resetPointerAndJumpState();
@@ -2157,6 +2235,10 @@ export const useInputHandler = ({
 
     // --- Function to process inputs and call actions (called by game loop) ---
     const processInputsAndActions = useCallback(() => {
+        if (monumentDialogueOpen()) {
+            inputRuntime.scopeHeld = false;
+            return;
+        }
         inputRuntime.processFrameActions({
             currentConnection: connectionRef.current,
             localPlayerId,
@@ -2222,4 +2304,4 @@ export const useInputHandler = ({
         optimisticProjectiles,
         processInputsAndActions,
     };
-}; 
+};

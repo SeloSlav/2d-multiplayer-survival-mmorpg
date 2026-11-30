@@ -88,6 +88,8 @@ Press `C` to crouch. Crouching in a living tall stand further reduces how far ho
 | Dodge roll | Press `Space` while moving on land. |
 | Throw an equipped melee weapon or eligible tool | Hold the right mouse button to aim and release it to throw. |
 | Revive a knocked-out survivor | Approach them and hold `E`. |
+| Scope a ranged weapon | Hold `T` with a ranged weapon equipped. |
+| Talk to a village contact | Approach the contact and press `E` or tap the talk prompt. |
 
 Arrows and thrown weapons use height-aware trajectories. Your position and stance affect the launch height, and projectiles can arc over low obstacles. Shots at wildlife account for the animal's footprint and height.
 
@@ -331,13 +333,32 @@ spacetime generate --no-config --include-private -p . -l typescript -o ../client
 - 🪓 Height-aware projectiles and throwable melee weapons
 - 🌾 Tall-grass concealment, Shorebound ambushes, and destructible natural cover
 - 🎨 Painterly 2D cutouts and a WebGPU 3D renderer for the same world
+- 🔬 Faction Memory Grid with 60 talents across 12 specializations, faction-exclusive blueprints, and one alignment per survivor
+- 🛡️ Wearable armor sets for every specialization, including Black Wolf carbon fiber armor, red and blue silk wolf headscarves, and combat boots
+- 🔫 Faction weapons and ammunition with melee, flash, poison, and net effects. The Black Wolf Gunblade fires from the hotbar and swings with **V**
+- 🏗️ Faction deployables for defense, fabrication, scouting, farming, coastal travel, and respawning
+- 🔭 Hold **T** with a ranged weapon equipped for 1.5× scoped aiming in both renderers.
+- 🤝 Neutral contacts offer six jobs at village monuments. Look up their locations under **Quests → Village Jobs**, accept work in person, and return to collect XP and Memory Shards.
+- 🔑 Steam sign-in is available from the game's hosted sign-in page.
 
 **Planned (📋):** 
 
-- 🔫 Firearms & Advanced Combat: Need to add more gun types and maybe a "zoom" feature which will be tricky in 2D but I have some ideas (like partitioned viewport)
-- 🤖 Neutral Faction & NPCs: Need to add AI NPCs in the monuments (add more monuments) that you can interact with or give quests
-- 🔑 Social Auth (Steam, Discord, Twitch)
-- 🔬 Advanced Tech Tree: The "faction" unlocks which I'll work on if the game gets traction but as of now the main survival tech tree is fully unlocked
+- 🔑 Discord and Twitch sign-in
+
+### Faction specializations
+
+Spend 8,000 Memory Shards in the Memory Grid to open faction entry. Joining costs 1,600 shards. You can advance down either or both branches of your faction. A 5,000-shard reset clears your faction talents and blueprints. Crafted gear stays in circulation.
+
+| Faction | Specializations | Examples |
+| --- | --- | --- |
+| Black Wolves | Berserker, Assassin | Gunblade, Shock Pike, Flash Hammer, Grav Boots, Adrenal Surge |
+| Hive | Industrialist, Toxicologist | Spore Grain Vat, Mealworm Factory, Venom Knife, Acid Sprayer, Toxic Bloom |
+| University | Engineer, Scholar | Auto-Turret, Scanner Drone, Repair Swarm, Stabilizer Field, Fabricator Burst |
+| DATA ANGELS | Netrunner, Phantom | Jammer Tower, Ghost Uplink, Hijack Pulse, Backdoor Cloak, Overclock |
+| Battalion | Colonel, Tactician | Battalion SMG, Mortar Nest, Fragment Armor, Military Ammo Press, Rally Cry |
+| Admiralty | Captain, Storm Caller | Tide Beacon, Storm Sail Raft, Net Cannon, Weathercock Tower, Tempest Call |
+
+Craft gear after unlocking its blueprint. Bind an active talent in the Memory Grid and press **X** or click the talent on the HUD. Select a deployable on the hotbar, then click to place it. Press **E** near an owned device to operate it and **Shift+E** to pick it up. For the Mortar Nest or Storm Sail Raft, point at the destination before pressing **E**. A placed Tide Beacon appears on its owner's respawn screen.
 
 > **Note:** Between this project and others, I might be away for some time - usually tending to olive trees or working on freelance projects. Feel free to contribute! If you're interested in contributing to the main project, the planned features listed above would be fantastic starting points! I'd love to see what the community builds with this foundation. 🎮
 
@@ -364,6 +385,7 @@ This project implements user authentication using a custom Node.js authenticatio
   - Intercepts the `/authorize` request.
   - If `acr_values=pwd`, redirects the user to custom HTML login/registration forms, forwarding OIDC parameters (`client_id`, `redirect_uri`, `state`, `code_challenge`, etc.).
   - Handles POST submissions from these forms, verifying user credentials against a local user store (`data/users.json`).
+  - Offers a **Sign in with Steam** button. Steam authenticates the player and returns a signed OpenID assertion. The auth server checks the assertion with Valve and derives a stable account ID from the SteamID.
   - On successful login/registration, generates a one-time authorization `code` and stores it along with the user ID and PKCE challenge.
   - Redirects the user back to the client's specified `redirect_uri` with the `code` and `state`.
 3. **Client:** Receives the redirect at its `/callback` URI, extracts the `code`.
@@ -388,7 +410,7 @@ This approach uses standard OIDC practices with asymmetric key signing (RS256), 
 
 To get authentication working during local development, follow these steps:
 
-1. **Generate RSA Keys:** You need an RSA key pair for signing and verifying tokens. Use OpenSSL:
+1. **RSA signing keys:** Local development can use the auth server's temporary RSA keys. To keep sessions valid across server restarts, generate a persistent RSA key pair with OpenSSL:
   - Open a terminal in the **project root** directory.
   - Run the following commands:
     ```bash
@@ -399,16 +421,17 @@ To get authentication working during local development, follow these steps:
     # Extract the public key from the private key
     openssl rsa -pubout -in keys/private.pem -out keys/public.pem
     ```
-  - This creates `keys/private.pem` (keep secret, used by auth server) and `keys/public.pem` (used for verification).
+  - Set `JWT_PRIVATE_KEY` and `JWT_PUBLIC_KEY` to the corresponding PEM contents in the auth server's environment.
   - **Important:** The `.gitignore` file is configured to prevent these keys from being committed to Git.
 2. **Configure Auth Server (`auth-server-openauth/`):**
   - No `.env` file is strictly required for basic local operation, as defaults are set in `index.ts`.
-  - The server automatically loads `keys/private.pem` and `keys/public.pem` for signing tokens and serving the JWKS endpoint.
-  - It manages user data in `data/users.json` (which will be created automatically if it doesn't exist). The `.gitignore` also prevents this file from being committed.
+  - The server serves the public key from its JWKS endpoint.
+  - In development, it stores password users in `auth-server-openauth/users.json`.
+  - Set `ISSUER_URL` to the auth server's browser-facing base URL. If the game runs on a custom origin, add it to the comma-separated `GAME_CLIENT_ORIGINS` list. Set `STEAM_SIGN_IN=0` to hide the Steam option and disable its routes.
 3. **Run Auth Server:**
   - Open a terminal in the `auth-server-openauth/` directory.
   - Run `npm install` if you haven't already.
-  - Run `npm start`.
+  - Run `npm run dev`.
   - Keep this terminal running. You should see `🚀 Auth server → http://localhost:4001`. Logs for authentication steps will appear here.
 4. **Configure SpacetimeDB Server (`server/data/config.toml`):**
   - Ensure the `server/data/config.toml` file has the following `[auth]` configuration to trust your auth server:
@@ -422,6 +445,8 @@ To get authentication working during local development, follow these steps:
   - Run `npm run dev`.
 
 Now, when you sign in via the client's login screen, the full authentication flow using your custom OpenAuthJS server and RS256 keys should execute.
+
+Steam sign-in requires no Steam Web API key. A Steam account starts its own survivor profile, keyed by SteamID, with its own progress. [Steamworks authentication documentation](https://partner.steamgames.com/doc/features/auth)
 
 ### Production Deployment
 

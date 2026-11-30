@@ -48,10 +48,8 @@ fn find_def_id_by_name(name_to_find: &str, item_definitions_table: &item_definit
 #[spacetimedb::reducer]
 pub fn seed_recipes(ctx: &ReducerContext) -> Result<(), String> {
     let recipe_table = ctx.db.recipe();
-    if recipe_table.iter().count() > 0 {
-        // log::info!("Recipes already seeded. Skipping.");
-        return Ok(());
-    }
+    let existing_outputs: std::collections::HashSet<_> =
+        recipe_table.iter().map(|recipe| recipe.output_item_def_id).collect();
 
     // log::info!("Seeding recipes from ItemDefinitions...");
     let item_defs_table = ctx.db.item_definition();
@@ -59,6 +57,10 @@ pub fn seed_recipes(ctx: &ReducerContext) -> Result<(), String> {
 
     // item_defs_table.iter() takes &item_defs_table, so item_defs_table is borrowed for this loop
     for item_def_for_output in item_defs_table.iter() { 
+        if !existing_outputs.is_empty() && (existing_outputs.contains(&item_def_for_output.id)
+            || !crate::faction_grid::is_faction_recipe(&item_def_for_output.name)) {
+            continue;
+        }
         // Check if item has any crafting information (either crafting_cost OR flexible_ingredients)
         let has_crafting_cost = item_def_for_output.crafting_cost.as_ref().map(|c| !c.is_empty()).unwrap_or(false);
         let has_flexible_ingredients = item_def_for_output.flexible_ingredients.as_ref().map(|f| !f.is_empty()).unwrap_or(false);

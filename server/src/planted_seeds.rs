@@ -1444,7 +1444,8 @@ pub fn check_plant_growth(ctx: &ReducerContext, _args: PlantedSeedGrowthSchedule
         
         // Check if plant dies from severe weather (underwater plants are immune - storms don't affect them)
         let is_underwater_plant_for_death_check = matches!(plant.plant_type, PlantType::SeaweedBed);
-        if !is_underwater_plant_for_death_check && check_plant_death_from_weather(ctx, &chunk_weather.current_weather) {
+        let tide_gauge = crate::faction_deployables::tide_gauge(ctx, (plant.pos_x, plant.pos_y));
+        if !tide_gauge && !is_underwater_plant_for_death_check && check_plant_death_from_weather(ctx, &chunk_weather.current_weather) {
             let plant_id = plant.id;
             let plant_type = plant.seed_type.clone();
             let plant_pos_x = plant.pos_x;
@@ -1514,6 +1515,12 @@ pub fn check_plant_growth(ctx: &ReducerContext, _args: PlantedSeedGrowthSchedule
         } else {
             // Normal surface plants - apply all environmental modifiers
             weather_multiplier = get_weather_growth_multiplier(&chunk_weather.current_weather, chunk_weather.rain_intensity);
+            if tide_gauge {
+                weather_multiplier = weather_multiplier.max(1.0);
+            }
+            if crate::faction_deployables::wet_weather(ctx, (plant.pos_x, plant.pos_y)) {
+                weather_multiplier = weather_multiplier.max(1.25);
+            }
             
             // Calculate base growth multiplier (time * weather)
             let base_growth_multiplier = base_time_multiplier * weather_multiplier;
