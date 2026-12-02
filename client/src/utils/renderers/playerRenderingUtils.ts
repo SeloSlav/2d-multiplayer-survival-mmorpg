@@ -25,7 +25,7 @@ import { drawShadow, drawDynamicGroundShadow } from './shadowUtils';
 import { drawSwimmingEffectsUnder, drawSwimmingEffectsOver, drawShorelineWaterLine } from './swimmingEffectsUtils';
 import { getCachedRadialGradient, getCachedLinearGradient } from './gradientCacheUtils';
 import { JUMP_DURATION_MS } from '../../config/gameConfig'; // Import the constant
-import { drawCutoutPlayerFrame, type CutoutPlayerLoadout } from '../../engine/presentation/world2d/cutoutPlayer';
+import { CUTOUT_FRAME_RESOLUTION, drawCutoutPlayerFrame, type CutoutPlayerLoadout } from '../../engine/presentation/world2d/cutoutPlayer';
 
 /** Get player with predicted/interpolated position for rendering (swimming/shadow logic). */
 export function getPlayerForRendering<T extends { positionX: number; positionY: number; direction: string }>(
@@ -113,11 +113,7 @@ export function triggerPlayerShakeOptimistic(identityHex: string): void {
 const lerp = (a: number, b: number, t: number): number => a * (1 - t) + b * t;
 
 // --- Reusable Offscreen Canvas for Tinting ---
-const offscreenCanvas = document.createElement('canvas');
-const offscreenCtx = offscreenCanvas.getContext('2d', { willReadFrequently: true });
-if (!offscreenCtx) {
-  console.error("Failed to get 2D context from offscreen canvas for player rendering.");
-}
+const tintBuffers = new Map<number, CanvasRenderingContext2D>();
 
 // --- Reusable Offscreen Canvas for Shadow Sprite Extraction ---
 // PERF FIX: Reuse a single canvas instead of document.createElement('canvas') every frame per player
@@ -919,6 +915,19 @@ export const renderPlayer = (
   const sourceY = cutout ? 0 : sy;
   const sourceWidth = cutout?.width ?? gameConfig.spriteWidth;
   const sourceHeight = cutout?.height ?? gameConfig.spriteHeight;
+  const frameDrawWidth = cutout ? sourceWidth / CUTOUT_FRAME_RESOLUTION : drawWidth;
+  const frameDrawHeight = cutout ? sourceHeight / CUTOUT_FRAME_RESOLUTION : drawHeight;
+  const padX = (frameDrawWidth - drawWidth) / 2;
+  const padY = (frameDrawHeight - drawHeight) / 2;
+  const frameX = spriteBaseX - padX;
+  const frameY = spriteDrawY - padY;
+  let offscreenCtx = tintBuffers.get(sourceWidth);
+  if (!offscreenCtx) {
+    const canvas = document.createElement('canvas');
+    canvas.width = sourceWidth;
+    offscreenCtx = canvas.getContext('2d', { willReadFrequently: true }) ?? undefined;
+    if (offscreenCtx) tintBuffers.set(sourceWidth, offscreenCtx);
+  }
   const hasValidSprite = currentSpriteImg && (cutout || currentSpriteImg instanceof HTMLImageElement);
   
   if (currentSpriteImg && hasValidSprite && shouldShowShadow) {
@@ -934,10 +943,11 @@ export const renderPlayer = (
     if (shadowSpriteCtx) {
       // Clear previous frame data
       shadowSpriteCtx.clearRect(0, 0, shadowSpriteCanvas.width, shadowSpriteCanvas.height);
-      // Draw just the current sprite frame to the reusable shadow canvas
+      // The ground-shadow transform pivots at the bottom of its source.
+      // Keep that pivot at the original feet while including the weapon above it.
       shadowSpriteCtx.drawImage(
         currentSpriteImg, // UPDATED: Use selected sprite
-        sourceX, sourceY, sourceWidth, sourceHeight,
+        sourceX, sourceY, sourceWidth, sourceHeight - padY * CUTOUT_FRAME_RESOLUTION,
         0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight    // Destination: full temporary canvas
       );
       
@@ -964,8 +974,8 @@ export const renderPlayer = (
         entityImage: shadowSpriteCanvas, // PERF FIX: Use reusable cached canvas instead of allocating per frame
         entityCenterX: finalShadowCenterX,
         entityBaseY: finalShadowBaseY,
-        imageDrawWidth: drawWidth * finalShadowScale,
-        imageDrawHeight: drawHeight * finalShadowScale,
+        imageDrawWidth: frameDrawWidth * finalShadowScale,
+        imageDrawHeight: (drawHeight + padY) * finalShadowScale,
         cycleProgress,
         baseShadowColor: '0,0,0',
         maxShadowAlpha: finalShadowAlpha,
@@ -1144,11 +1154,8 @@ export const renderPlayer = (
 
     // --- Prepare sprite on offscreen canvas (for tinting) ---
     if (offscreenCtx && currentSpriteImg) {
-      // PERF FIX: Only set dimensions when they change (setting resets GPU state even if same value)
-      if (offscreenCanvas.width !== sourceWidth || offscreenCanvas.height !== sourceHeight) {
-        offscreenCanvas.width = sourceWidth;
-        offscreenCanvas.height = sourceHeight;
-      }
+      const offscreenCanvas = offscreenCtx.canvas;
+      if (offscreenCanvas.height !== sourceHeight) offscreenCanvas.height = sourceHeight;
       // Ensure transparent background
       offscreenCtx.clearRect(0, 0, offscreenCanvas.width, offscreenCanvas.height);
       // Set composite operation to ensure proper transparency handling
@@ -1188,7 +1195,7 @@ export const renderPlayer = (
         } else {
           // Gradient teal tint for bottom half (swimming) — deeper = more teal (Phase 3a: cached)
           const gradient = getCachedLinearGradient(
-            offscreenCtx, 0, startY, 0, offscreenCanvas.height,
+            offscreenCtx, 0, startY, 0, offscreenCanvas.height - padY * CUTOUT_FRAME_RESOLUTION,
             [[0, 'rgba(0, 50, 75, 0.25)'], [1, 'rgba(0, 75, 110, 0.52)']],
             1,
             'swim'
@@ -1249,6 +1256,7 @@ export const renderPlayer = (
 
     // Draw the (possibly tinted) offscreen canvas to the main canvas
     if (offscreenCtx) {
+      const offscreenCanvas = offscreenCtx.canvas;
       if (cutout) ctx.imageSmoothingEnabled = true;
       // Check if we're viewing a snorkeling (underwater) player from ABOVE water
       // This creates a "looking through water surface" effect with blur (no scale - they're near surface)
@@ -1265,7 +1273,7 @@ export const renderPlayer = (
         ctx.drawImage(
           offscreenCanvas, 
           0, 0, sourceWidth, sourceHeight,
-          spriteBaseX, spriteDrawY, drawWidth, drawHeight
+          frameX, frameY, frameDrawWidth, frameDrawHeight
         );
         
         // Reset effects
@@ -1274,27 +1282,27 @@ export const renderPlayer = (
       } else if (renderHalfMode === 'bottom') {
         // Render only bottom 50% of sprite (underwater portion)
         const halfHeight = sourceHeight / 2;
-        const halfDrawHeight = drawHeight / 2;
+        const halfDrawHeight = frameDrawHeight / 2;
         ctx.drawImage(
           offscreenCanvas, 
           0, halfHeight, sourceWidth, halfHeight, // Source: bottom half from offscreen canvas
-          spriteBaseX, spriteDrawY + halfDrawHeight, drawWidth, halfDrawHeight // Destination: bottom half position
+          frameX, frameY + halfDrawHeight, frameDrawWidth, halfDrawHeight
         );
       } else if (renderHalfMode === 'top') {
         // Render only top 50% of sprite (above water portion)
         const halfHeight = sourceHeight / 2;
-        const halfDrawHeight = drawHeight / 2;
+        const halfDrawHeight = frameDrawHeight / 2;
         ctx.drawImage(
           offscreenCanvas, 
           0, 0, sourceWidth, halfHeight, // Source: top half from offscreen canvas
-          spriteBaseX, spriteDrawY, drawWidth, halfDrawHeight // Destination: top half position
+          frameX, frameY, frameDrawWidth, halfDrawHeight
         );
       } else {
         // Default: render full sprite
         ctx.drawImage(
           offscreenCanvas, 
           0, 0, sourceWidth, sourceHeight,
-          spriteBaseX, spriteDrawY, drawWidth, drawHeight // Destination rect on main canvas
+          frameX, frameY, frameDrawWidth, frameDrawHeight
         );
       }
     }

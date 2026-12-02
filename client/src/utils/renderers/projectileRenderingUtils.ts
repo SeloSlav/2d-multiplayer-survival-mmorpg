@@ -11,7 +11,7 @@ import {
   PROJECTILE_SOURCE_TURRET,
 } from '../../config/projectileConstants';
 import { sampleProjectileState } from '../projectileSampling';
-import { paintGearInBox, type GearSprite } from '../../engine/presentation/world2d/cutoutHeldGear';
+import { getPaintedGear, paintGearInBox, type GearSprite } from '../../engine/presentation/world2d/cutoutHeldGear';
 
 // Client-side projectile lifetime limits for cleanup (in case server is slow)
 const MAX_PROJECTILE_LIFETIME_MS = 12000; // 12 seconds max
@@ -122,7 +122,31 @@ function getClientShotTimestampMs(projectile: SpacetimeDBProjectile): number | n
   return Number.isFinite(timestampMs) ? timestampMs : null;
 }
 
-function paintFlightMark(ctx: CanvasRenderingContext2D, isBullet: boolean, ammoName = '') {
+const factionMissiles: Record<string, { size: number; angle: number } | undefined> = {
+  'Flash Round': { size: 15, angle: Math.PI / 2 },
+  'Acid Capsule': { size: 18, angle: Math.PI / 4 },
+  'Reef Net': { size: 36, angle: 0 },
+  'Battalion Match Round': { size: 9, angle: Math.PI * 0.44 },
+};
+
+function paintFlightMark(ctx: CanvasRenderingContext2D, isBullet: boolean, elapsed: number, ammoName = '') {
+  const flight = factionMissiles[ammoName];
+  const missile = flight && getPaintedGear(ammoName);
+  if (flight && missile) {
+    let size = flight.size;
+    let sprite = missile;
+    ctx.save();
+    ctx.rotate(flight.angle);
+    if (ammoName === 'Reef Net') size *= Math.min(1, 0.44 + elapsed * 3);
+    if (ammoName === 'Battalion Match Round') {
+      // Only the copper projectile leaves the clip shown in the inventory painting.
+      const [, , w, h] = missile.source;
+      sprite = { image: missile.image, source: [w * 0.73, 2, w * 0.26, h * 0.21] };
+    }
+    paintGearInBox(ctx, sprite, -size / 2, -size / 2, size, size);
+    ctx.restore();
+    return;
+  }
   const length = isBullet ? 15 : 23;
   const width = isBullet ? 1.6 : 2.9;
   const [body, highlight] = ammoName === 'Acid Capsule' ? ['#568346', '#bbff7a']
@@ -556,7 +580,7 @@ export const renderProjectile = ({
       ctx.scale(-1, 1);
       ctx.drawImage(thrownImage, -width / 2, -height / 2, width, height);
     } else {
-      paintFlightMark(ctx, isBullet, itemDefinitions?.get(String(projectile.ammoDefId))?.name);
+      paintFlightMark(ctx, isBullet, elapsedTimeSeconds, itemDefinitions?.get(String(projectile.ammoDefId))?.name);
     }
   }
   

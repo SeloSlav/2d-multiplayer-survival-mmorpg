@@ -39,7 +39,7 @@ You can also select a renderer for a single tab from the address bar.
 
 Use your local client port. A URL override lasts for that tab’s session, including through sign-in redirects. WebGPU 3D requires a browser and device with WebGPU support.
 
-The 2D renderer uses painterly terrain, plants, ore, shoreline props, village buildings, camp equipment, construction materials, and pickups. Babushka's articulated cutout rig supports 54 wearable items across six equipment slots. The world also uses animated cutout wildlife and apparitions and procedural fire and water. The standalone art study runs at `/cutout-lab.html` on the port printed by `npm run dev`. It uses local sample data so you can walk around the clearing, change outfits, and use the hatchet or lantern without signing in. The WebGPU previews at `/engine-lab.html` and `/animation-lab.html` show world objects, outfits, and individual actions.
+The 2D renderer uses painterly terrain, plants, ore, shoreline props, village buildings, camp equipment, construction materials, and pickups. Babushka's articulated cutout rig supports 54 original wearables and 67 faction wearables across six equipment slots. The world also uses animated cutout wildlife and apparitions and procedural fire and water. The standalone art study runs at `/cutout-lab.html` on the port printed by `npm run dev`. It uses local sample data so you can walk around the clearing, change outfits, and use the hatchet or lantern without signing in. The WebGPU previews at `/engine-lab.html` and `/animation-lab.html` show world objects, outfits, and individual actions.
 
 In WebGPU, changing weather drives vegetation sway, clouds cast shadows on the ground, and survivors animate with their equipped armor and weapons. The wildlife and apparitions have species-specific animation and effects. [WebGPU renderer notes](./docs/webgpu-migration.md)
 
@@ -357,6 +357,10 @@ Spend 8,000 Memory Shards in the Memory Grid to open faction entry. Joining cost
 | DATA ANGELS | Netrunner, Phantom | Jammer Tower, Ghost Uplink, Hijack Pulse, Backdoor Cloak, Overclock |
 | Battalion | Colonel, Tactician | Battalion SMG, Mortar Nest, Fragment Armor, Military Ammo Press, Rally Cry |
 | Admiralty | Captain, Storm Caller | Tide Beacon, Storm Sail Raft, Net Cannon, Weathercock Tower, Tempest Call |
+
+![Black Wolves Berserker and Assassin walking in their red and blue silk wolf headscarves, with the Assassin carrying a gunblade](./docs/screenshots/faction-lineup/black-wolves-in-motion.webp)
+
+In Painted 2D, equipping a specialization jacket changes the torso and both sleeves. Trousers bend at the knees, and gloves and boots can be mixed across sets. Each head and jacket has front, profile, and rear artwork. [All 12 armor sets](./docs/screenshots/faction-lineup/armor-lineup.png) · [Weapons and ammunition](./docs/screenshots/faction-lineup/weapons-and-ammo.png) · [Deployables](./docs/screenshots/faction-lineup/deployables.png) · [Field gear and supplies](./docs/screenshots/faction-lineup/field-gear.png) · [Combat effects and quest contacts](./docs/screenshots/faction-lineup/effects-and-contacts.png)
 
 Craft gear after unlocking its blueprint. Bind an active talent in the Memory Grid and press **X** or click the talent on the HUD. Select a deployable on the hotbar, then click to place it. Press **E** near an owned device to operate it and **Shift+E** to pick it up. For the Mortar Nest or Storm Sail Raft, point at the destination before pressing **E**. A placed Tide Beacon appears on its owner's respawn screen.
 

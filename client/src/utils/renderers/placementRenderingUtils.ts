@@ -1,4 +1,5 @@
 import type { PlacementItemInfo } from '../../hooks/usePlacementManager';
+import { factionDeployableArt, factionDeployableBounds } from '../../engine/presentation/world2d/factionDeployableArt';
 import type { BuildingPlacementState } from '../../engine/runtime/buildingPlacementRuntime';
 // Import dimensions directly from their respective rendering utility files
 import { CAMPFIRE_WIDTH_PREVIEW, CAMPFIRE_HEIGHT_PREVIEW } from './campfireRenderingUtils';
@@ -90,11 +91,14 @@ export function renderPlacementPreview({
     const isSeedPlacement = plan.isSeedPlacement;
     const isDoorPlacement = placementInfo.iconAssetName === 'wood_door.png' || placementInfo.iconAssetName === 'metal_door.png';
     const doorEdgeForPreview = plan.edge;
+    const factionArt = factionDeployableArt(placementInfo.itemName);
 
     // Determine which image to use for the preview
     let previewImg: HTMLImageElement | undefined;
     
-    if (isSeedPlacement) {
+    if (factionArt) {
+        previewImg = factionArt;
+    } else if (isSeedPlacement) {
         // For seeds, use the planted_seed.png from doodads folder
         previewImg = doodadImagesRef.current?.get('planted_seed.png');
     } else if (placementInfo.iconAssetName === 'shelter.png' && shelterImageRef?.current) {
@@ -326,7 +330,13 @@ export function renderPlacementPreview({
     let adjustedX: number;
     let adjustedY: number;
     
-    if (isDoorPlacement) {
+    if (factionArt) {
+        const bounds = factionDeployableBounds(placementInfo.itemName, factionArt, snappedX, snappedY);
+        adjustedX = bounds.x;
+        adjustedY = bounds.y;
+        drawWidth = bounds.width;
+        drawHeight = bounds.height;
+    } else if (isDoorPlacement) {
         const sideDoor = doorEdge === 1 || doorEdge === 3;
         adjustedX = snappedX - (sideDoor ? 24 : drawWidth) / 2;
         adjustedY = snappedY - drawHeight / 2 - (sideDoor ? 0 : 44);

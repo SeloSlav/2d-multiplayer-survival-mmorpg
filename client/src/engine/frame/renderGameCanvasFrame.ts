@@ -469,19 +469,21 @@ export function renderGameCanvasFrame(args: any): void {
   if (!isSnorkeling && footprintsEnabled) {
     renderAllFootprints(ctx, viewBounds, nowMs);
   }
-  if (!isSnorkeling) paintFactionWorld(ctx, factionWorld, viewBounds, nowMs);
   if (!isSnorkeling) {
-    const visibleContacts = Array.from(monumentJobsSnapshot(connection).npcs.values()).filter(npc =>
-      npc.posX >= viewBounds.minX - 100 && npc.posX <= viewBounds.maxX + 100
-      && npc.posY >= viewBounds.minY - 100 && npc.posY <= viewBounds.maxY + 100);
-    if (visibleContacts.length) {
-      currentYSortedEntities = [...currentYSortedEntities];
-      for (const npc of visibleContacts) {
-        const index = currentYSortedEntities.findIndex((entry: any) => (entry._ySortKey ?? entry.yPosition ?? 0) > npc.posY);
-        currentYSortedEntities.splice(index < 0 ? currentYSortedEntities.length : index, 0,
-          { type: 'neutralNpc', entity: npc, yPosition: npc.posY });
+    paintFactionWorld(ctx, factionWorld, viewBounds, nowMs, players);
+    let copied = false;
+    const insertAtGround = (type: 'neutralNpc' | 'factionDevice', entity: { posX: number; posY: number }, margin: number) => {
+      if (entity.posX < viewBounds.minX - margin || entity.posX > viewBounds.maxX + margin
+        || entity.posY < viewBounds.minY - margin || entity.posY > viewBounds.maxY + margin) return;
+      if (!copied) {
+        currentYSortedEntities = [...currentYSortedEntities];
+        copied = true;
       }
-    }
+      const index = currentYSortedEntities.findIndex((entry: any) => (entry._ySortKey ?? entry.yPosition ?? 0) > entity.posY);
+      currentYSortedEntities.splice(index < 0 ? currentYSortedEntities.length : index, 0, { type, entity, yPosition: entity.posY });
+    };
+    for (const device of factionWorld.devices.values()) insertAtGround('factionDevice', device, 140);
+    for (const npc of monumentJobsSnapshot(connection).npcs.values()) insertAtGround('neutralNpc', npc, 100);
   }
   const _t2a = mark(showFpsProfiler);
 

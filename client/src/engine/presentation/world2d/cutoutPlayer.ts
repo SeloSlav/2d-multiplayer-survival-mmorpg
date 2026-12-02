@@ -11,7 +11,10 @@ import armorUrl from './art/armor.webp';
 
 let art: { hero: HTMLImageElement; props: HTMLImageElement; armor: HTMLImageElement } | undefined;
 let propsAtlas: HTMLImageElement | undefined;
-let frame: CanvasRenderingContext2D | null | undefined;
+export const CUTOUT_FRAME_RESOLUTION = 2;
+const bodyPixelWidth = gameConfig.playerSpriteWidth * CUTOUT_FRAME_RESOLUTION;
+const bodyPixelHeight = gameConfig.playerSpriteHeight * CUTOUT_FRAME_RESOLUTION;
+const frames = new Map<number, CanvasRenderingContext2D>();
 
 function loadAtlas(url: string) {
   const image = new Image();
@@ -123,26 +126,31 @@ interface CutoutFramePose {
 /** One native-resolution pose used immediately by the body's shadows, tint, and split swim passes. */
 export function drawCutoutPlayerFrame(pose: CutoutFramePose): HTMLCanvasElement | null {
   if (!cutoutPlayerReady() || !art) return null;
-  if (frame === undefined) {
+  // Keep the body at its original resolution and give held items room for
+  // horizontal aiming, overhead strikes, and rotated dodge/downed poses.
+  const swim = pose.motion === 'swim';
+  const padding = pose.loadout?.item ? Math.ceil(bodyPixelHeight / 4) : swim ? 8 : 0;
+  let frame = frames.get(padding);
+  if (!frame) {
     const canvas = document.createElement('canvas');
-    canvas.width = gameConfig.playerSpriteWidth * 2;
-    canvas.height = gameConfig.playerSpriteHeight * 2;
-    frame = canvas.getContext('2d');
+    canvas.width = bodyPixelWidth + padding * 2;
+    canvas.height = bodyPixelHeight + padding * 2;
+    frame = canvas.getContext('2d') ?? undefined;
+    if (!frame) return null;
+    frames.set(padding, frame);
   }
-  if (!frame) return null;
 
   const { canvas } = frame;
   frame.clearRect(0, 0, canvas.width, canvas.height);
   const time = pose.still ? 0 : pose.nowMs / 1000;
-  const swim = pose.motion === 'swim';
   const crouch = pose.motion === 'crouch';
   const pace = swim ? 6.8 : crouch ? 7.5 : pose.sprinting ? 15 : 10.5;
   const stride = pose.moving ? (pose.sprinting ? 1.25 : crouch ? 0.68 : 1) : 0;
   frame.imageSmoothingEnabled = true;
   paintBabushka(frame, art.hero, art.props, {
     x: canvas.width * 0.5,
-    y: canvas.height * (swim ? 0.79 : CUTOUT_PLAYER_GROUND_FRACTION),
-    scale: canvas.height / 118,
+    y: padding + bodyPixelHeight * (swim ? 0.79 : CUTOUT_PLAYER_GROUND_FRACTION),
+    scale: bodyPixelHeight / 118,
     facing: getFacing(pose.direction),
     time,
     gait: time * pace,

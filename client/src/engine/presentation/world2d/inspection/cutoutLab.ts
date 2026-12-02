@@ -2,6 +2,7 @@ import { paintBabushka, paintHare, paintHearth, type Facing, type HeldItem } fro
 import { paintCutoutFlame } from '../cutoutFlame';
 import { preloadCutoutWardrobe } from '../cutoutWardrobe';
 import type { WornArmor } from '../../wornArmor';
+import factionGrid from '../../../../../../shared/faction-grid.json';
 import heroUrl from '../art/babushka.webp';
 import propsUrl from '../art/hare-and-gear.webp';
 import shoreUrl from './art/shoreline.webp';
@@ -26,6 +27,11 @@ const variation = (index: number) => fract(Math.sin(index * 43.13 + 6) * 8712.38
 
 function sampleArmor(wardrobe: string): WornArmor | undefined {
   if (!wardrobe) return undefined;
+  const specialization = factionGrid.paths.find(path => path.path === wardrobe);
+  if (specialization) {
+    const [head, chest, legs, hands, feet] = specialization.armor;
+    return { head, chest, legs, hands, feet };
+  }
   if (wardrobe === 'diver') return { head: "Reed Diver's Helm", feet: 'Shark Fin Flippers', back: 'Alax Totem' };
   if (wardrobe === 'traveler') {
     return { head: 'Headlamp', chest: 'Cloth Shirt', hands: 'Leather Gauntlets', feet: "Babushka's Boots of Speed", back: 'Kayux Amulet' };
@@ -111,6 +117,10 @@ function showClearing(ctx: CanvasRenderingContext2D, hero: HTMLImageElement, pro
 
   toggle('vest', (enabled) => { vested = enabled; });
   const armorSelector = document.querySelector<HTMLSelectElement>('#armor-set')!;
+  const specializations = document.createElement('optgroup');
+  specializations.label = 'Specializations';
+  for (const { path } of factionGrid.paths) specializations.append(new Option(path, path));
+  armorSelector.append(specializations);
   armorSelector.addEventListener('change', () => {
     armor = sampleArmor(armorSelector.value);
     button('vest').disabled = Boolean(armor?.chest);

@@ -21,6 +21,8 @@ import { getWardrobeSprite } from './cutoutWardrobe';
 import { imageManager } from '../../../utils/renderers/imageManager';
 import type { ItemDefinition } from '../../../generated/types';
 import { factionItemIcon } from '../factionAppearance';
+import { factionArsenalUrl, preloadFactionArsenal } from './factionArsenalArt';
+import { preloadFactionEffectArt } from './paintFactionEffect';
 
 const urls = {
   supplies: suppliesUrl, trophies: trophiesUrl, materials: materialsUrl, forage: forageUrl,
@@ -41,6 +43,7 @@ export interface GearSprite {
 export interface MountedGear {
   sprite: GearSprite;
   grip: GripPoint;
+  supportGrip?: GripPoint;
   size: number;
   mode: 'upright' | 'carry' | 'aim' | 'thrust';
   artAngle?: number;
@@ -66,6 +69,8 @@ function getAtlas(key: Atlas) {
 
 export function preloadPaintedGear() {
   for (const key of Object.keys(urls) as Atlas[]) getAtlas(key);
+  preloadFactionArsenal();
+  void preloadFactionEffectArt().catch(error => console.error('Faction effects could not preload', error));
 }
 
 function getAtlasSprite(region: readonly (string | number)[]): GearSprite | null {
@@ -76,18 +81,27 @@ function getAtlasSprite(region: readonly (string | number)[]): GearSprite | null
 }
 
 export function getPaintedGear(name: string): GearSprite | null {
+  const factionUrl = factionArsenalUrl(name);
+  if (factionUrl) {
+    imageManager.preloadImage(factionUrl);
+    return asGearSprite(imageManager.getImage(factionUrl));
+  }
   if (!Object.prototype.hasOwnProperty.call(regions, name)) return null;
   return getAtlasSprite(regions[name as keyof typeof regions]);
 }
 
 export function getPaintedItemArt(item: Pick<ItemDefinition, 'name' | 'iconAssetName'>): GearSprite | null {
+  const gear = getPaintedGear(item.name);
+  if (gear) return gear;
+  // A square inventory thumbnail has different wrist coordinates than the cropped painting.
+  if (factionArsenalUrl(item.name)) return null;
   const factionArt = factionItemIcon(item.iconAssetName);
   if (factionArt) {
     imageManager.preloadImage(factionArt);
     return asGearSprite(imageManager.getImage(factionArt));
   }
-  const gear = getPaintedGear(item.name) ?? getWardrobeSprite(item.name, 'front') ?? getWardrobeSprite(item.name, 'back');
-  if (gear) return gear;
+  const garment = getWardrobeSprite(item.name, 'front') ?? getWardrobeSprite(item.name, 'back');
+  if (garment) return garment;
   const key = item.iconAssetName?.replace(/\.png$/i, '');
   if (!key) return null;
   if (Object.prototype.hasOwnProperty.call(pickupRegions, key)) {
@@ -157,13 +171,22 @@ function spearGrip(x: number): GearGrip {
 // Mounts are measured on the cropped art. The legacy sprites use separate
 // anchors because they are diagonal and include transparent padding.
 const armoryGrips: Record<string, GearGrip | undefined> = {
-  'Black Wolf Gunblade': { grip: [0.46, 0.60], size: 66, mode: 'aim', twoHanded: true },
-  'Flash Hammer': { grip: [0.42, 0.65], size: 49, mode: 'aim', twoHanded: true },
-  'Battalion SMG': { grip: [0.41, 0.65], size: 50, mode: 'aim', twoHanded: true },
-  'Acid Sprayer': { grip: [0.35, 0.60], size: 47, mode: 'aim', twoHanded: true },
-  'Net Cannon': { grip: [0.41, 0.65], size: 54, mode: 'aim', twoHanded: true },
-  'Shock Pike': { grip: [0.48, 0.72], size: 68, mode: 'thrust', artAngle: Math.PI / 2, twoHanded: true },
-  'Venom Knife': uprightGrip(0.5, 0.73, 33),
+  'Black Wolf Gunblade': { grip: [0.10, 0.68], supportGrip: [0.27, 0.59], size: 62, mode: 'aim', twoHanded: true },
+  'Flash Hammer': { grip: [0.15, 0.77], supportGrip: [0.37, 0.61], size: 43, mode: 'aim', twoHanded: true },
+  'Battalion SMG': { grip: [0.37, 0.74], supportGrip: [0.57, 0.55], size: 50, mode: 'aim', twoHanded: true },
+  'Acid Sprayer': { grip: [0.17, 0.84], supportGrip: [0.40, 0.68], size: 41, mode: 'aim', twoHanded: true },
+  'Net Cannon': { grip: [0.19, 0.81], supportGrip: [0.39, 0.67], size: 49, mode: 'aim', twoHanded: true },
+  'Shock Pike': { grip: [0.29, 0.45], supportGrip: [0.45, 0.45], size: 70, mode: 'thrust', twoHanded: true },
+  'Venom Knife': uprightGrip(0.59, 0.77, 32),
+  'Neurochef Decryptor': { grip: [0.66, 0.78], size: 26, mode: 'carry' },
+  'Signal Scrubber': uprightGrip(0.30, 0.84, 29),
+  'Field Ration Kit': { grip: [0.43, 0.80], size: 24, mode: 'carry' },
+  'Hive Protein Ration': { grip: [0.39, 0.70], size: 16, mode: 'carry' },
+  'Flash Round': { grip: [0.49, 0.72], size: 13, mode: 'carry' },
+  'Acid Capsule': { grip: [0.45, 0.55], size: 14, mode: 'carry' },
+  'Mortar Shell': { grip: [0.48, 0.55], size: 24, mode: 'carry' },
+  'Reef Net': { grip: [0.33, 0.18], size: 26, mode: 'carry' },
+  'Battalion Match Round': { grip: [0.55, 0.80], size: 15, mode: 'carry' },
   'Naval Cutlass': uprightGrip(0.39, 0.82, 45),
   'AK74 Bayonet': uprightGrip(0.5, 0.81, 32),
   'Engineers Maul': uprightGrip(0.49, 0.76, 45),

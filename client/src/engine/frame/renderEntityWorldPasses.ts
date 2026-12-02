@@ -18,6 +18,7 @@ import {
 import { gameConfig, isPlayerMoving } from '../../config/gameConfig';
 import { getTileTypeFromChunkData } from '../../utils/renderers/placementRenderingUtils';
 import { paintMonumentContact } from '../presentation/world2d/paintMonumentContact';
+import { paintFactionDevice } from '../presentation/world2d/paintFactionWorld';
 import type { MutableRef } from '../types';
 
 const LOCAL_DODGE_ROLL_VISUAL_DURATION_MS = 180;
@@ -403,6 +404,10 @@ export function renderEntityWorldPasses(options: RenderEntityWorldPassesOptions)
       flushBatch(currentBatch);
       currentBatch.length = 0;
       paintMonumentContact(ctx, item.entity, nowMs, currentPredictedPosition);
+    } else if (item.type === 'factionDevice') {
+      flushBatch(currentBatch);
+      currentBatch.length = 0;
+      paintFactionDevice(ctx, item.entity, nowMs);
     } else {
       currentBatch.push(item);
     }

@@ -1,6 +1,7 @@
 import type { WornArmor } from '../wornArmor';
 import { paintGearSprite, type MountedGear } from './cutoutHeldGear';
-import { getWardrobeSprite, paintWardrobePart } from './cutoutWardrobe';
+import { getWardrobeSprite, paintMountedGlove, paintWardrobeSprite, type WardrobeSprite } from './cutoutWardrobe';
+import { hasFactionWardrobePart } from './factionWardrobeArt';
 
 type Bounds = readonly [left: number, top: number, right: number, bottom: number];
 
@@ -101,23 +102,44 @@ function paintArmor(
   ctx.restore();
 }
 
+// A continuous painted limb is cut on both sides of the joint. The two
+// crops overlap and share a pivot, including when the elbow or knee bends.
+function paintLimbSection(
+  ctx: CanvasRenderingContext2D, part: WardrobeSprite, start: number, end: number,
+  top: number, width: number, height: number, mirror: boolean,
+) {
+  const [sx, sy, sw, sh] = part.source;
+  ctx.save();
+  if (mirror) ctx.scale(-1, 1);
+  ctx.drawImage(part.image, sx, sy + sh * start, sw, sh * (end - start), -width / 2, top, width, height);
+  ctx.restore();
+}
+
 function paintLeg(
   ctx: CanvasRenderingContext2D, atlas: CanvasImageSource, armorAtlas: CanvasImageSource | undefined,
-  armor: WornArmor | undefined, x: number, swing: number, toe: number,
+  armor: WornArmor | undefined, pants: WardrobeSprite | null, footwear: WardrobeSprite | null,
+  x: number, swing: number, toe: number,
 ) {
   ctx.save();
-  ctx.translate(x, -24);
+  const trousers = pants?.replacesBody;
+  ctx.translate(x, trousers ? -29 : -24);
   ctx.rotate(swing * 0.55);
-  paint(ctx, atlas, stocking, -4, -5, 9, 14);
-  ctx.translate(0, 8);
+  if (trousers) {
+    paintLimbSection(ctx, pants, 0, 0.62, -3, 13, 19, toe < 0);
+  } else {
+    paint(ctx, atlas, stocking, -4, -5, 9, 14);
+  }
+  ctx.translate(0, trousers ? 13 : 8);
   ctx.rotate(Math.max(0, -swing) * 0.6);
   ctx.scale(toe, 1);
+  if (trousers) paintLimbSection(ctx, pants, 0.45, 1, -3, 13, 17, false);
   const flipper = armor?.feet?.endsWith('Flippers');
-  if (!paintWardrobePart(ctx, armor?.feet, 'single', -5, flipper ? 0 : -4, flipper ? 27 : 15, flipper ? 17 : 21)) {
-    if (armor?.feet) paintArmor(ctx, atlas, armor.feet, boot, -4, -5, flipper ? 22 : 14, 22);
+  const bootTop = footwear?.replacesBody ? 1 : flipper ? 0 : -4;
+  if (!paintWardrobeSprite(ctx, footwear, -5, bootTop, flipper ? 27 : 15, 17 - bootTop)) {
+    if (armor?.feet && !hasFactionWardrobePart(armor.feet)) paintArmor(ctx, atlas, armor.feet, boot, -4, -5, flipper ? 22 : 14, 22);
     else paint(ctx, atlas, boot, -4, -4, 13, 21);
   }
-  if (!paintWardrobePart(ctx, armor?.legs, 'single', -5, -7, 10, 16) && armorAtlas && armor?.legs) {
+  if (!trousers && !paintWardrobeSprite(ctx, pants, -5, -7, 10, 16) && armorAtlas && armor?.legs && !hasFactionWardrobePart(armor.legs)) {
     paintArmor(ctx, armorAtlas, armor.legs, greave, -4, -6, 8.5, 16);
   }
   ctx.restore();
@@ -125,8 +147,8 @@ function paintLeg(
 
 function paintArm(
   ctx: CanvasRenderingContext2D, hero: CanvasImageSource, props: CanvasImageSource,
-  armorAtlas: CanvasImageSource | undefined, gloves: string | undefined,
-  sleeve: ReturnType<typeof getWardrobeSprite>,
+  armorAtlas: CanvasImageSource | undefined, gloves: string | undefined, glove: WardrobeSprite | null,
+  sleeve: WardrobeSprite | null, mirror: boolean,
   x: number, shoulder: number, elbow: number, item: HeldItem | null, use: number, aimAngle: number,
 ) {
   const mounted = item && typeof item === 'object' && 'sprite' in item ? item : null;
@@ -135,20 +157,19 @@ function paintArm(
   ctx.translate(x, -56);
   ctx.rotate(shoulder);
   if (sleeve) {
-    const [sx, sy, sw, sh] = sleeve.source;
-    ctx.drawImage(sleeve.image, sx, sy, sw, sh * 0.62, -6, -4, 12, 18);
+    paintLimbSection(ctx, sleeve, 0, 0.62, -4, 12, 18, mirror && !!sleeve.replacesBody);
   } else {
     paint(ctx, hero, upperSleeve, -5.5, -4, 11, 18);
   }
   ctx.translate(0, 10);
   ctx.rotate(elbow);
   if (sleeve) {
-    const [sx, sy, sw, sh] = sleeve.source;
-    ctx.drawImage(sleeve.image, sx, sy + sh * 0.39, sw, sh * 0.61, -6, -4, 12, 17 + reach);
+    paintLimbSection(ctx, sleeve, 0.39, 1, -4, 12, 17 + reach, mirror && !!sleeve.replacesBody);
   } else {
     paint(ctx, hero, lowerSleeve, -5.5, -4, 11, 17 + reach);
   }
   ctx.translate(0, 11 + reach);
+  if (glove?.replacesBody && gloves) ctx.save();
   if (item === 'hatchet' || item === 'metal-hatchet') {
     ctx.rotate(-shoulder - elbow + 0.28 - use * 0.95);
     if (item === 'hatchet') ctx.filter = 'sepia(30%) saturate(72%)';
@@ -170,8 +191,11 @@ function paintArm(
     const width = reach * Math.min(1, image.naturalWidth / image.naturalHeight);
     ctx.drawImage(image, -width * 0.25, -reach * 0.76, width, reach);
   }
-  if (!paintWardrobePart(ctx, gloves, 'single', -5.5, -3, 12, 11)) {
-    if (armorAtlas && gloves) paintArmor(ctx, armorAtlas, gloves, mitten, -5, -3, 11, 11);
+  if (glove?.replacesBody && gloves) {
+    ctx.restore();
+    paintMountedGlove(ctx, glove, gloves, mirror);
+  } else if (!paintWardrobeSprite(ctx, glove, -5.5, -3, 12, 11)) {
+    if (armorAtlas && gloves && !hasFactionWardrobePart(gloves)) paintArmor(ctx, armorAtlas, gloves, mitten, -5, -3, 11, 11);
     else paint(ctx, hero, hand, -4.5, -1, 9, 8);
   }
   ctx.restore();
@@ -186,6 +210,7 @@ function paintMountedGear(
   const reload = gear.reload ?? 0;
   ctx.rotate(aiming ? aimAngle - wristAngle + reload * 0.73 - recoil * 0.22
     : gear.mode === 'upright' ? -wristAngle + 0.26 - action * 1.12 : -action * 0.3);
+  if (aiming && gear.supportGrip && Math.abs(aimAngle) > 0.7) ctx.scale(0.72, 1);
   const [, , sw, sh] = gear.sprite.source;
   const unit = gear.size / Math.max(sw, sh);
   const width = sw * unit;
@@ -204,6 +229,25 @@ function paintMountedGear(
     paintGearSprite(ctx, sprite, -length / 2, -height / 2, length, height);
   }
   ctx.restore();
+}
+
+// Place the second wrist at the painted foregrip using the same two link lengths as paintArm.
+function fitSupportArm(
+  gear: MountedGear, grip: readonly [number, number], shoulderOffset: number,
+  shoulder: number, elbow: number, aimAngle: number, action: number, side: boolean,
+) {
+  const [, , w, h] = gear.sprite.source;
+  const unit = gear.size / Math.max(w, h);
+  const gripX = (grip[0] - gear.grip[0]) * w * unit * (side ? 1 : 0.72);
+  const gripY = (grip[1] - gear.grip[1]) * h * unit;
+  const primaryForearm = 11 + (gear.mode === 'thrust' ? 4.5 * action : 0);
+  const x = shoulderOffset - 10 * Math.sin(shoulder) - primaryForearm * Math.sin(shoulder + elbow)
+    + gripX * Math.cos(aimAngle) - gripY * Math.sin(aimAngle);
+  const y = 10 * Math.cos(shoulder) + primaryForearm * Math.cos(shoulder + elbow)
+    + gripX * Math.sin(aimAngle) + gripY * Math.cos(aimAngle);
+  const cosine = Math.max(-1, Math.min(1, (x * x + y * y - 10 * 10 - 11 * 11) / (2 * 10 * 11)));
+  const bend = -Math.acos(cosine);
+  return { shoulder: Math.atan2(-x, y) - Math.atan2(11 * Math.sin(bend), 10 + 11 * Math.cos(bend)), elbow: bend };
 }
 
 export function paintBabushka(
@@ -238,10 +282,12 @@ export function paintBabushka(
     ctx.translate(0, 40);
   }
 
+  const pants = getWardrobeSprite(armor?.legs, 'single');
+  const boots = getWardrobeSprite(armor?.feet, 'single');
   ctx.globalAlpha = 0.76;
-  paintLeg(ctx, hero, armorAtlas, armor, side ? -5 : -7, -swing, side || back ? 1 : -1);
+  paintLeg(ctx, hero, armorAtlas, armor, pants, boots, side ? -5 : -7, -swing, side || back ? 1 : -1);
   ctx.globalAlpha = 1;
-  paintLeg(ctx, hero, armorAtlas, armor, side ? 5 : 7, swing, back ? -1 : 1);
+  paintLeg(ctx, hero, armorAtlas, armor, pants, boots, side ? 5 : 7, swing, back ? -1 : 1);
 
   ctx.translate(0, lift);
   const nearShoulder = side ? -4 : 12;
@@ -256,58 +302,102 @@ export function paintBabushka(
   const actionInHold = mounted?.mode === 'thrust' ? -0.37 * action : 0;
   const recoil = Math.max(mounted?.recoil ?? 0, mounted?.mode === 'aim' ? action * 0.45 : 0);
   const recovery = (mounted?.reload ?? 0) * 0.52 + recoil * 0.22;
-  const primaryShoulder = aiming ? (side ? -1.02 : -0.58) + recovery + actionInHold
+  const forwardGrip = aiming && mounted?.twoHanded ? mounted.supportGrip : undefined;
+  const crossBody = !!forwardGrip && !side && !back;
+  const primaryShoulder = aiming ? (crossBody ? 0.72 : side ? -1.02 : -0.58) + recovery + actionInHold
     : (holdingToolUpright ? -0.47 : -0.13) + movingThroughAim + actionAngle;
-  const primaryElbow = aiming ? -0.64 + recovery * 0.4
+  const primaryElbow = aiming ? (crossBody ? 1.21 : -0.64) + recovery * 0.4
     : (holdingToolUpright ? -0.54 : -0.32) - action * 0.28;
-  const supportShoulder = aiming && mounted?.twoHanded ? -0.79 + recovery - movingThroughAim
-    : 0.17 - movingThroughAim;
-  const supportElbow = aiming && mounted?.twoHanded ? -0.73 : -0.27;
+  const support = mounted && forwardGrip ? fitSupportArm(mounted, forwardGrip,
+    back ? farShoulder - nearShoulder : nearShoulder - farShoulder,
+    primaryShoulder, primaryElbow, aimAngle + (mounted.reload ?? 0) * 0.73 - recoil * 0.22, action, side) : null;
+  const supportShoulder = support?.shoulder ?? (aiming && mounted?.twoHanded ? -0.79 + recovery - movingThroughAim
+    : 0.17 - movingThroughAim);
+  const supportElbow = support?.elbow ?? (aiming && mounted?.twoHanded ? -0.73 : -0.27);
   const backGear = armor?.back;
-  const hasCape = backGear?.endsWith('Cape');
-  if (backGear && hasCape && !back) {
-    if (!paintWardrobePart(ctx, backGear, side ? 'side' : 'back', side ? -24 : -20, -60, side ? 28 : 40, 46) && armorAtlas) {
+  const hasCape = backGear?.endsWith('Cape') || backGear === 'Backdoor Cloak';
+  const shield = backGear === 'Slab Shield';
+  const backPart = getWardrobeSprite(backGear, backGear?.endsWith('Cape') && !side ? 'back' : view);
+  if (backGear && !back) {
+    if (backPart?.replacesBody) {
+      const width = hasCape ? (side ? 25 : 39) : shield ? (side ? 15 : 30) : side ? 14 : 25;
+      const height = hasCape ? 45 : shield ? 36 : 28;
+      paintWardrobeSprite(ctx, backPart, side ? -width - 1 : -width / 2 - (shield ? 9 : 0), -59, width, height);
+    } else if (hasCape && !paintWardrobeSprite(ctx, backPart, side ? -24 : -20, -60, side ? 28 : 40, 46)
+      && armorAtlas && !hasFactionWardrobePart(backGear)) {
       paintArmor(ctx, armorAtlas, backGear, cape, side ? -24 : -19, -60, 34, 45);
     }
   }
   const chest = armor?.chest;
+  const torso = getWardrobeSprite(chest, view);
   const sleeve = getWardrobeSprite(chest, 'sleeve');
-  paintArm(ctx, hero, props, armorAtlas, armor?.hands, sleeve, farShoulder,
-    back ? primaryShoulder : supportShoulder, back ? primaryElbow : supportElbow,
-    farItem, back ? action : 0, aimAngle);
-  paint(ctx, hero, artwork.dress, side ? -12 : -17, -60, side ? 27 : 34, 49);
-  if (!paintWardrobePart(ctx, chest, view, side ? -12 : -16, -60, side ? 26 : 32, 27)) {
+  const glove = getWardrobeSprite(armor?.hands, 'single');
+  const supportInFront = crossBody || (view === 'front' && torso?.replacesBody);
+  if (!supportInFront) {
+    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, !side, farShoulder,
+      back ? primaryShoulder : supportShoulder, back ? primaryElbow : supportElbow,
+      farItem, back ? action : 0, aimAngle);
+  }
+  if (back && forwardGrip) {
+    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, false, nearShoulder,
+      supportShoulder, supportElbow, null, 0, aimAngle);
+  }
+  if (!torso?.replacesBody || !pants?.replacesBody) {
+    // The dress shares one source image. Keep just the bodice or just the
+    // skirt when its other half has been replaced by independently worn gear.
+    const [left, top, right, bottom] = artwork.dress;
+    const start = torso?.replacesBody ? 0.64 : 0;
+    const end = pants?.replacesBody ? 0.72 : 1;
+    paint(ctx, hero, [left, top + (bottom - top) * start, right, top + (bottom - top) * end],
+      side ? -12 : -17, -60 + 49 * start, side ? 27 : 34, 49 * (end - start));
+  }
+  if (torso?.replacesBody) {
+    paintWardrobeSprite(ctx, torso, side ? -12 : -16.5, -60, side ? 24 : 33, 37);
+  } else if (!paintWardrobeSprite(ctx, torso, side ? -12 : -16, -60, side ? 26 : 32, 27)) {
     if (armorAtlas && chest && (isPlate(chest) || chest.includes('Fur '))) {
       paintArmor(ctx, armorAtlas, chest, isPlate(chest) ? wardrobe.plate : wardrobe.coat,
         side ? -11 : -16, -58, side ? 25 : 32, 27);
-    } else if (chest) {
+    } else if (chest && !hasFactionWardrobePart(chest)) {
       paintArmor(ctx, hero, chest, artwork.vest, side ? -9 : -12, -57, side ? 20 : 24, 22);
     } else if (pose.vested) {
       paint(ctx, hero, artwork.vest, side ? -9 : -12, -57, side ? 20 : 24, 22);
     }
   }
-  if (backGear) {
-    if (hasCape && back && !paintWardrobePart(ctx, backGear, 'back', -18, -59, 36, 44) && armorAtlas) {
+  if (backPart?.replacesBody) {
+    if (back) {
+      const width = hasCape ? 36 : shield ? 30 : 26;
+      const height = hasCape ? 44 : shield ? 36 : 28;
+      paintWardrobeSprite(ctx, backPart, -width / 2, -59, width, height);
+    }
+  } else if (backGear && !hasFactionWardrobePart(backGear)) {
+    if (hasCape && back && !paintWardrobeSprite(ctx, backPart, -18, -59, 36, 44) && armorAtlas) {
       paintArmor(ctx, armorAtlas, backGear, cape, -18, -58, 36, 43);
     }
-    if (!hasCape && !paintWardrobePart(ctx, backGear, view, side ? -13 : -8, -56, 16, 20) && armorAtlas) {
+    if (!hasCape && !paintWardrobeSprite(ctx, backPart, side ? -13 : -8, -56, 16, 20) && armorAtlas) {
       paintArmor(ctx, armorAtlas, backGear, charm, side ? -13 : -10, -51, 18, 23);
     }
   }
   ctx.save();
   ctx.translate(side ? 2 : 0, -57);
   ctx.rotate(swing * -0.06 + Math.sin(pose.time * 1.7) * 0.02);
-  paint(ctx, hero, artwork.head, -15, -33, 30, 38);
   const head = armor?.head;
-  if (!paintWardrobePart(ctx, head, view, -17, -38, 34, 39) && armorAtlas && head) {
+  const headPart = getWardrobeSprite(head, view);
+  if (!headPart?.replacesBody) paint(ctx, hero, artwork.head, -15, -33, 30, 38);
+  if (!paintWardrobeSprite(ctx, headPart, -16, -34, 32, 39) && armorAtlas && head && !hasFactionWardrobePart(head)) {
     const plated = isPlate(head) || head.startsWith('Leather ');
     const part = plated ? wardrobe.helmet : wardrobe.hood;
     paintArmor(ctx, armorAtlas, head, part, -17, -37, 34, plated ? 36 : 42);
   }
   ctx.restore();
-  paintArm(ctx, hero, props, armorAtlas, armor?.hands, sleeve, nearShoulder,
-    back ? supportShoulder : primaryShoulder, back ? supportElbow : primaryElbow,
-    back ? null : pose.item, action, aimAngle);
+  if (supportInFront) {
+    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, true, farShoulder,
+      supportShoulder, supportElbow, null, 0, aimAngle);
+  }
+  if (!back || !forwardGrip) {
+    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, false, nearShoulder,
+      back ? supportShoulder : primaryShoulder, back ? supportElbow : primaryElbow,
+      back ? null : pose.item, action, aimAngle);
+  }
   ctx.restore();
 }
 
