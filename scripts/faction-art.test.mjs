@@ -59,3 +59,37 @@ test('every faction item has a square inventory painting with transparency', asy
     assert.ok(hasAlpha && width === height && width >= 96, name);
   }));
 });
+
+test('all worn hats leave Babushka’s own facial features visible in front and profile', async () => {
+  const wardrobe = JSON.parse(await readFile(new URL('wardrobe-regions.json', art)));
+  const motion = JSON.parse(await readFile(new URL('babushka-motion-regions.json', art)));
+  // Eyes, nose, mouth and cheeks in the original head painting.
+  const landmarks = {
+    front: [[.33, .40], [.67, .40], [.53, .53], [.535, .64], [.68, .56], [.34, .57]],
+    side: [[.81, .405], [.89, .38], [.91, .52], [.862, .62], [.70, .57], [.63, .53]],
+  };
+  const headgear = [...paths.map(path => path.armor[0]), 'dockmaster head', 'keeper head', 'warden head',
+    ...Object.keys(wardrobe).filter(name => motion[name]?.crown)];
+  const sheets = new Map();
+  for (const name of headgear) {
+    assert.ok(motion[name]?.crown, name + ' needs a roll crown');
+    for (const [view, points] of Object.entries(landmarks)) {
+      const standard = wardrobe[name]?.[view];
+      const sheet = standard ? 'wardrobe/' + standard.atlas : 'faction-wardrobe/' + parts[name].atlas;
+      if (!sheets.has(sheet)) {
+        const file = await readFile(new URL(sheet + '.webp', art));
+        sheets.set(sheet, await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true }));
+      }
+      const { data, info } = sheets.get(sheet);
+      const [x, y, w, h] = standard?.source ?? parts[name][view];
+      const [left, top, width, height] = standard?.placement ?? [-21, -42, 42, 54];
+      for (const [u, v] of points) {
+        const col = Math.floor((-15 + u * 30 - left) * w / width);
+        const row = Math.floor((-33 + v * 38 - top) * h / height);
+        if (col < 0 || col >= w || row < 0 || row >= h) continue;
+        const alpha = data[((y + row) * info.width + x + col) * 4 + 3];
+        assert.ok(alpha < 24, `${name} ${view} paints over the face at ${u}, ${v}`);
+      }
+    }
+  }
+});

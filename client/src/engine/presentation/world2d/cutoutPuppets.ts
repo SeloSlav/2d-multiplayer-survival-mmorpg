@@ -334,14 +334,42 @@ function paintBodyLayers(ctx: CanvasRenderingContext2D, hero: CanvasImageSource,
   }
 }
 
+const replacementKerchiefs = new Set(['Red Silk Wolf Headscarf', 'Blue Silk Wolf Headscarf', 'dockmaster head', 'keeper head']);
+// Face, silver hair and exposed neck in each original head painting, in percent
+// of its source rectangle. A new tied scarf replaces the original fabric.
+const underKerchiefContours = {
+  front: 'M 53 10 Q 71 15 84 27 L 91 40 90 51 84 61 76 69 62 74 47 74 31 71 22 63 15 54 18 42 21 29 38 16 Z M 45 73 L 59 73 64 96 38 96 Z',
+  side: 'M 81 11 Q 91 15 98 23 L 100 70 88 75 66 75 53 70 44 62 39 55 38 45 46 34 61 22 Z M 34 69 L 64 71 65 93 29 93 Z',
+  back: 'M 42 73 L 55 73 62 98 34 98 Z',
+};
+const underKerchiefPaths = new Map<BodyView, Path2D>();
+
 function paintDressedHead(ctx: CanvasRenderingContext2D, hero: CanvasImageSource, armorAtlas: CanvasImageSource | undefined,
   armor: WornArmor | undefined, view: BodyView) {
   const artwork = views[view];
   const wardrobe = armorViews[view];
   const head = armor?.head;
   const headPart = getWardrobeSprite(head, view);
-  if (!headPart?.replacesBody) paint(ctx, hero, artwork.head, -15, -33, 30, 38);
-  if (!paintWardrobeSprite(ctx, headPart, -16, -34, 32, 39) && armorAtlas && head && !hasFactionWardrobePart(head)) {
+  if (headPart && head && replacementKerchiefs.has(head)) {
+    let path = underKerchiefPaths.get(view);
+    if (!path) {
+      path = new Path2D(underKerchiefContours[view]);
+      underKerchiefPaths.set(view, path);
+    }
+    ctx.save();
+    ctx.translate(-15, -33);
+    ctx.scale(0.30, 0.38);
+    ctx.clip(path);
+    paint(ctx, hero, artwork.head, 0, 0, 100, 100);
+    ctx.restore();
+  } else {
+    paint(ctx, hero, artwork.head, -15, -33, 30, 38);
+  }
+  // Faction sheets use a common untrimmed frame registered to her brow;
+  // the other wardrobe pieces carry their own per-view placement.
+  if (head && hasFactionWardrobePart(head)) {
+    paintWardrobeSprite(ctx, headPart, -21, -42, 42, 54);
+  } else if (!paintWardrobeSprite(ctx, headPart, -16, -34, 32, 39) && armorAtlas && head) {
     const plated = isPlate(head) || head.startsWith('Leather ');
     const part = plated ? wardrobe.helmet : wardrobe.hood;
     paintArmor(ctx, armorAtlas, head, part, -17, -37, 34, plated ? 36 : 42);
