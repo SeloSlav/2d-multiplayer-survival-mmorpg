@@ -60,13 +60,18 @@ test('every faction item has a square inventory painting with transparency', asy
   }));
 });
 
-test('only the Hive Venom gas mask covers Babushka’s facial features in front and profile', async () => {
+test('worn hats preserve Babushka’s facial features with clear Archive lenses and an opaque Hive Venom mask', async () => {
   const wardrobe = JSON.parse(await readFile(new URL('wardrobe-regions.json', art)));
   const motion = JSON.parse(await readFile(new URL('babushka-motion-regions.json', art)));
   // Eyes, nose, mouth and cheeks in the original head painting.
   const landmarks = {
-    front: [[.33, .40], [.67, .40], [.53, .53], [.535, .64], [.68, .56], [.34, .57]],
-    side: [[.81, .405], [.89, .38], [.91, .52], [.862, .62], [.70, .57], [.63, .53]],
+    front: [[.39, .40], [.69, .40], [.53, .53], [.535, .64], [.68, .56], [.34, .57]],
+    side: [[.71, .395], [.91, .38], [.91, .52], [.862, .62], [.70, .57], [.63, .53]],
+  };
+  // The bridge and both lens rims in the same head coordinates as the pupils.
+  const archiveFrames = {
+    front: [[.54, .395], [.30, .42], [.79, .42]],
+    side: [[.85, .36], [.64, .42], [.96, .42]],
   };
   const headgear = [...paths.map(path => path.armor[0]), 'dockmaster head', 'keeper head', 'warden head',
     ...Object.keys(wardrobe).filter(name => motion[name]?.crown)];
@@ -83,11 +88,19 @@ test('only the Hive Venom gas mask covers Babushka’s facial features in front 
       const { data, info } = sheets.get(sheet);
       const [x, y, w, h] = standard?.source ?? parts[name][view];
       const [left, top, width, height] = standard?.placement ?? [-21, -42, 42, 54];
-      for (const [u, v] of points) {
+      function alphaAt(u, v) {
         const col = Math.floor((-15 + u * 30 - left) * w / width);
         const row = Math.floor((-33 + v * 38 - top) * h / height);
         const inside = col >= 0 && col < w && row >= 0 && row < h;
-        const alpha = inside ? data[((y + row) * info.width + x + col) * 4 + 3] : 0;
+        return inside ? data[((y + row) * info.width + x + col) * 4 + 3] : 0;
+      }
+      if (name === 'University Archive Field Cap') {
+        for (const [u, v] of archiveFrames[view]) {
+          assert.ok(alphaAt(u, v) > 100, `missing Archive glasses frame in ${view} at ${u}, ${v}`);
+        }
+      }
+      for (const [u, v] of points) {
+        const alpha = alphaAt(u, v);
         if (name === 'Hive Venom Helm') {
           assert.ok(alpha > 230, `gas mask ${view} leaves the face exposed at ${u}, ${v}`);
         } else {
@@ -96,4 +109,15 @@ test('only the Hive Venom gas mask covers Babushka’s facial features in front 
       }
     }
   }
+});
+
+test('both Archive glasses rims peek out below the brim in overhead rolls', async () => {
+  const motion = JSON.parse(await readFile(new URL('babushka-motion-regions.json', art)));
+  const [left, top, width, height] = motion['University Archive Field Cap'].crown;
+  const file = await readFile(new URL('babushka-motion.webp', art));
+  const edge = await sharp(file).extract({ left, top: top + height - 1, width, height: 1 })
+    .extractChannel('alpha').raw().toBuffer();
+  assert.ok(edge[Math.floor(width * .36)] > 100, 'missing left rim');
+  assert.ok(edge[Math.floor(width * .64)] > 100, 'missing right rim');
+  assert.ok(edge[Math.floor(width * .50)] < 24, 'expected space between the rims');
 });
