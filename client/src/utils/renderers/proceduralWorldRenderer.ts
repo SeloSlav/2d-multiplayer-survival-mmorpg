@@ -48,6 +48,10 @@ import {
     renderProceduralTerrainJunction,
 } from './dualGridProceduralBlendWebGL';
 
+// Small blocks keep edge rebuilds cheap while panning. At 48 px/tile the cache holds ~30 MiB.
+const TERRAIN_BLOCK_TILES = 6;
+const MAX_TERRAIN_BLOCKS = 96;
+
 const UNDERWATER_LAND_TEXTURE_KEY = 'UnderwaterLand_base';
 const UNDERWATER_HOT_SPRING_TEXTURE_KEY = 'UnderwaterHotSpring_base';
 const UNDERWATER_FALLBACK_COLOR = '#0a3d4f';
@@ -132,6 +136,11 @@ export class ProceduralWorldRenderer {
     private currentTileCacheEpoch = 0;
     private transitionInfoCache = new Map<string, DualGridTileInfo[]>();
     
+    private readonly terrainBlocks = new Map<string, HTMLCanvasElement>();
+    private terrainMode = '';
+    private lastViewX = NaN;
+    private lastViewY = NaN;
+
     private animationTime = 0;
     private isInitialized = false;
     
@@ -285,6 +294,16 @@ export class ProceduralWorldRenderer {
     }
 
     private invalidateTransitionsAroundTile(tileX: number, tileY: number): void {
+        if (this.terrainBlocks.size) {
+            // A corner change reaches half a tile across each adjacent block boundary.
+            const minX = Math.floor((tileX - 1) / TERRAIN_BLOCK_TILES);
+            const maxX = Math.floor((tileX + 1) / TERRAIN_BLOCK_TILES);
+            const minY = Math.floor((tileY - 1) / TERRAIN_BLOCK_TILES);
+            const maxY = Math.floor((tileY + 1) / TERRAIN_BLOCK_TILES);
+            for (let by = minY; by <= maxY; by++) {
+                for (let bx = minX; bx <= maxX; bx++) this.terrainBlocks.delete(`${bx},${by}`);
+            }
+        }
         // A logical tile participates in the four dual-grid cells touching its corners.
         this.transitionInfoCache.delete(`${tileX - 1}_${tileY - 1}`);
         this.transitionInfoCache.delete(`${tileX}_${tileY - 1}`);
@@ -351,43 +370,55 @@ export class ProceduralWorldRenderer {
         const startTileY = Math.max(0, Math.floor(viewMinY / tileSize));
         const endTileY = Math.min(gameConfig.worldHeight, Math.ceil(viewMaxY / tileSize));
 
-        // PASS 1: Render base textures at exact tile positions
-        const baseStart = markProfiler(profilingEnabled);
-        for (let y = startTileY; y < endTileY; y++) {
-            for (let x = startTileX; x < endTileX; x++) {
-                this.renderBaseTile(ctx, x, y, tileSize, showDebugOverlay, isSnorkeling);
+        // Cache only static ground. Doodads, water and animated shorelines still draw each frame.
+        const mode = `${isSnorkeling}/${showDebugOverlay}/${tileSize}`;
+        if (this.terrainMode !== mode) {
+            this.terrainBlocks.clear();
+            this.terrainMode = mode;
+        }
+        const start = performance.now();
+        const minBX = Math.floor(startTileX / TERRAIN_BLOCK_TILES);
+        const minBY = Math.floor(startTileY / TERRAIN_BLOCK_TILES);
+        const endBX = Math.ceil(endTileX / TERRAIN_BLOCK_TILES);
+        const endBY = Math.ceil(endTileY / TERRAIN_BLOCK_TILES);
+        const blockPixels = TERRAIN_BLOCK_TILES * tileSize;
+        for (let by = minBY; by < endBY; by++) {
+            for (let bx = minBX; bx < endBX; bx++) {
+                const block = this.getTerrainBlock(bx, by, tileSize, showDebugOverlay, isSnorkeling, profilingEnabled, timings);
+                if (block) ctx.drawImage(block, bx * blockPixels, by * blockPixels);
             }
         }
-        const baseEnd = markProfiler(profilingEnabled);
-        timings.baseTiles = elapsedProfiler(baseStart, baseEnd);
-        
-        // PASS 2: Render Dual Grid transitions at half-tile offset positions
-        // Start one tile earlier to catch transitions that overlap visible area
-        const dualStartX = Math.max(0, startTileX - 1);
-        const dualStartY = Math.max(0, startTileY - 1);
-        const dualEndX = Math.min(gameConfig.worldWidth - 1, endTileX);
-        const dualEndY = Math.min(gameConfig.worldHeight - 1, endTileY);
-        
-        const transitionsStart = markProfiler(profilingEnabled);
-        if (isSnorkeling) {
-            // Underwater mode uses the same procedural dual-grid masks as the surface,
-            // but swaps land/water textures to underwater-specific variants.
-            for (let y = dualStartY; y < dualEndY; y++) {
-                for (let x = dualStartX; x < dualEndX; x++) {
-                    this.renderSnorkelingTransition(ctx, x, y, tileSize, showDebugOverlay);
+
+        // Spread the incoming strip across cheap frames instead of painting a whole column on entry.
+        const dx = viewMinX - this.lastViewX;
+        const dy = viewMinY - this.lastViewY;
+        this.lastViewX = viewMinX;
+        this.lastViewY = viewMinY;
+        if ((dx || dy) && performance.now() - start < 3) {
+            const nextX = dx > 0 ? endBX : minBX - 1;
+            const nextY = dy > 0 ? endBY : minBY - 1;
+            const arrivalX = dx > 0 ? (endBX * blockPixels - viewMaxX) / dx : dx < 0 ? (minBX * blockPixels - viewMinX) / dx : Infinity;
+            const arrivalY = dy > 0 ? (endBY * blockPixels - viewMaxY) / dy : dy < 0 ? (minBY * blockPixels - viewMinY) / dy : Infinity;
+            for (const axis of (arrivalX < arrivalY ? ['x', 'y'] : ['y', 'x'])) {
+                const column = axis === 'x';
+                if (column ? !dx || nextX < 0 || nextX * TERRAIN_BLOCK_TILES >= gameConfig.worldWidth
+                           : !dy || nextY < 0 || nextY * TERRAIN_BLOCK_TILES >= gameConfig.worldHeight) continue;
+                let built = false;
+                for (let i = column ? minBY : minBX; i < (column ? endBY : endBX); i++) {
+                    const bx = column ? nextX : i;
+                    const by = column ? i : nextY;
+                    if (this.terrainBlocks.has(`${bx},${by}`)) continue;
+                    this.getTerrainBlock(bx, by, tileSize, showDebugOverlay, isSnorkeling, profilingEnabled, timings);
+                    built = true;
+                    break;
                 }
-            }
-        } else {
-            // Normal mode: render all transitions
-            for (let y = dualStartY; y < dualEndY; y++) {
-                for (let x = dualStartX; x < dualEndX; x++) {
-                    this.renderDualGridTransition(ctx, x, y, tileSize, showDebugOverlay);
-                }
+                if (built) break;
             }
         }
-        const transitionsEnd = markProfiler(profilingEnabled);
-        timings.transitions = elapsedProfiler(transitionsStart, transitionsEnd);
-        
+        const limit = Math.max(MAX_TERRAIN_BLOCKS, (endBX - minBX + 2) * (endBY - minBY + 2));
+        while (this.terrainBlocks.size > limit) this.terrainBlocks.delete(this.terrainBlocks.keys().next().value!);
+        timings.baseTiles = Math.max(0, elapsedProfiler(start, markProfiler(profilingEnabled)) - timings.transitions);
+
         // PASS 3: Render tile doodads (decorative objects on tile centers)
         // Doodads are deterministically placed based on tile position and type
         const doodadsStart = markProfiler(profilingEnabled);
@@ -411,6 +442,51 @@ export class ProceduralWorldRenderer {
         timings.doodadsOpaqueDraws = doodadTimings.opaqueDraws;
 
         return timings;
+    }
+
+    private getTerrainBlock(
+        bx: number, by: number, tileSize: number, debug: boolean, snorkeling: boolean,
+        profiling: boolean, timings: ProceduralWorldProfilerTimings,
+    ): HTMLCanvasElement | null {
+        const key = `${bx},${by}`;
+        let block = this.terrainBlocks.get(key);
+        if (block) {
+            this.terrainBlocks.delete(key); // Touch the block for LRU eviction.
+        } else {
+            const x = bx * TERRAIN_BLOCK_TILES;
+            const y = by * TERRAIN_BLOCK_TILES;
+            block = document.createElement('canvas');
+            block.width = Math.min(TERRAIN_BLOCK_TILES, gameConfig.worldWidth - x) * tileSize;
+            block.height = Math.min(TERRAIN_BLOCK_TILES, gameConfig.worldHeight - y) * tileSize;
+            const painter = block.getContext('2d');
+            if (!painter) return null;
+            painter.imageSmoothingEnabled = false;
+            painter.translate(-x * tileSize, -y * tileSize);
+            this.paintTerrainBlock(painter, x, y, tileSize, debug, snorkeling, profiling, timings);
+        }
+        this.terrainBlocks.set(key, block);
+        return block;
+    }
+
+    private paintTerrainBlock(
+        ctx: CanvasRenderingContext2D, blockX: number, blockY: number, tileSize: number,
+        debug: boolean, snorkeling: boolean, profiling: boolean, timings: ProceduralWorldProfilerTimings,
+    ): void {
+        const startX = Math.max(0, blockX - 1);
+        const startY = Math.max(0, blockY - 1);
+        const endX = Math.min(gameConfig.worldWidth, blockX + TERRAIN_BLOCK_TILES);
+        const endY = Math.min(gameConfig.worldHeight, blockY + TERRAIN_BLOCK_TILES);
+        for (let y = startY; y < endY; y++) {
+            for (let x = startX; x < endX; x++) this.renderBaseTile(ctx, x, y, tileSize, debug, snorkeling);
+        }
+        const start = markProfiler(profiling);
+        const drawTransition = snorkeling ? this.renderSnorkelingTransition : this.renderDualGridTransition;
+        for (let y = startY; y < Math.min(endY, gameConfig.worldHeight - 1); y++) {
+            for (let x = startX; x < Math.min(endX, gameConfig.worldWidth - 1); x++) {
+                drawTransition.call(this, ctx, x, y, tileSize, debug);
+            }
+        }
+        timings.transitions += elapsedProfiler(start, markProfiler(profiling));
     }
 
     /**

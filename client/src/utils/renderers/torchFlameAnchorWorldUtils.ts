@@ -1,9 +1,31 @@
+import { CUTOUT_PLAYER_DRAW_SCALE, CUTOUT_PLAYER_GROUND_OFFSET } from '../../engine/presentation/world2d/grassLayout';
 /**
  * World-space anchor for torch flame (GPU overlay + CPU particles).
  * Matches hand pivot, directional offsets, jump height, and swing arc from equipped torch rendering.
  */
 
 import { JUMP_DURATION_MS, JUMP_HEIGHT_PX, gameConfig } from '../../config/gameConfig';
+
+// Only visible painted torches contribute tips. The render loop clears this before drawing either swim half.
+export const paintedTorchTips = new Map<string, { x: number; y: number }>();
+
+export function drawTorchFlameCore(ctx: CanvasRenderingContext2D, x: number, y: number, nowMs: number): void {
+  const sway = Math.sin(nowMs / 90) * 1.8;
+  const height = 13 + Math.sin(nowMs / 57) * 2;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.fillStyle = '#ff8b29';
+  ctx.beginPath();
+  ctx.moveTo(0, 1);
+  ctx.bezierCurveTo(-8, 0, -4, -7, sway, -height);
+  ctx.bezierCurveTo(1 + sway, -7, 8, -2, 0, 1);
+  ctx.fill();
+  ctx.fillStyle = '#ffe798';
+  ctx.beginPath();
+  ctx.ellipse(0, -2.5, 2.2, 4, sway / 8, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 const SWING_DURATION_MS = 150;
 const DEFAULT_SWING_ANGLE_MAX_RAD = Math.PI / 4;
@@ -24,6 +46,8 @@ const OFFSET_Y_DOWN = -10;
 export const TORCH_FLAME_ANCHOR_FIRE_BASE_Y_OFFSET = 8;
 
 export interface TorchFlameAnchorWorldInput {
+  playerId?: string;
+  isOnWater?: boolean;
   worldX: number;
   worldY: number;
   direction: string;
@@ -33,6 +57,8 @@ export interface TorchFlameAnchorWorldInput {
 }
 
 export function getTorchGpuFlameAnchorWorld(input: TorchFlameAnchorWorldInput): { x: number; y: number } {
+  const painted = input.playerId && paintedTorchTips.get(input.playerId);
+  if (painted) return painted;
   const { worldX, worldY, direction, jumpStartTimeMs, swingStartTimeMs, nowMs } = input;
 
   let currentJumpOffsetY = 0;
@@ -120,7 +146,8 @@ export function getTorchGpuFlameAnchorWorld(input: TorchFlameAnchorWorldInput): 
   const finalEmissionPointY = worldHandPivotY + rotatedVecToFlameY;
 
   return {
-    x: finalEmissionPointX,
-    y: finalEmissionPointY + TORCH_FLAME_ANCHOR_FIRE_BASE_Y_OFFSET,
+    x: worldX + (finalEmissionPointX - worldX) * CUTOUT_PLAYER_DRAW_SCALE,
+    y: playerWorldY + (finalEmissionPointY - playerWorldY + TORCH_FLAME_ANCHOR_FIRE_BASE_Y_OFFSET) * CUTOUT_PLAYER_DRAW_SCALE
+      - (input.isOnWater ? 0 : CUTOUT_PLAYER_GROUND_OFFSET) * (CUTOUT_PLAYER_DRAW_SCALE - 1),
   };
 }

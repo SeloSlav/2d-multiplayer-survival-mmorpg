@@ -10,7 +10,7 @@ import type {
 import type { CampfireFireGpuEmitter } from './campfireFireOverlayUtils';
 import { isCampfireFireWebGLOverlayAvailable } from './campfireFireOverlayUtils';
 import { deleteCampfireGpuFire01, pruneTorchGpuFireKeysNotIn } from './campfireGpuFireSmoothing';
-import { getTorchGpuFlameAnchorWorld } from './torchFlameAnchorWorldUtils';
+import { getTorchGpuFlameAnchorWorld, paintedTorchTips } from './torchFlameAnchorWorldUtils';
 
 const TORCH_GPU_OVERLAY_SCALE = 0.5;
 const TORCH_GPU_SMOKE_PLUME_REACH01 = 0.42;
@@ -69,36 +69,40 @@ export function buildTorchFireGpuOverlayEmitters(
     const itemDef = itemDefId ? itemDefinitions.get(itemDefId.toString()) : null;
     const isLitTorch = !!(itemDef && itemDef.name === 'Torch' && player.isTorchLit);
 
-    let worldX = player.positionX;
-    let worldY = player.positionY;
-    if (localPlayerId && playerId === localPlayerId && localPredictedPosition) {
-      worldX = localPredictedPosition.x;
-      worldY = localPredictedPosition.y;
-    } else if (localPlayerId && playerId !== localPlayerId && remotePlayerInterpolation) {
-      const ip = remotePlayerInterpolation.updateAndGetSmoothedPosition(player, localPlayerId);
-      if (ip) {
-        worldX = ip.x;
-        worldY = ip.y;
-      }
-    }
-
-    const directionForTorch =
-      localPlayerId && playerId === localPlayerId
-        ? localFacingDirection ?? player.direction ?? 'down'
-        : player.direction ?? 'down';
-
-    const anchor = getTorchGpuFlameAnchorWorld({
-      worldX,
-      worldY,
-      direction: directionForTorch,
-      jumpStartTimeMs: player.jumpStartTimeMs,
-      swingStartTimeMs: Number(equipment?.swingStartTimeMs ?? 0),
-      nowMs,
-    });
-
     if (!isLitTorch) {
       deleteCampfireGpuFire01(idKey);
       return;
+    }
+
+    let anchor = paintedTorchTips.get(playerId);
+    if (!anchor) {
+      let worldX = player.positionX;
+      let worldY = player.positionY;
+      if (localPlayerId && playerId === localPlayerId && localPredictedPosition) {
+        worldX = localPredictedPosition.x;
+        worldY = localPredictedPosition.y;
+      } else if (localPlayerId && playerId !== localPlayerId && remotePlayerInterpolation) {
+        const ip = remotePlayerInterpolation.updateAndGetSmoothedPosition(player, localPlayerId);
+        if (ip) {
+          worldX = ip.x;
+          worldY = ip.y;
+        }
+      }
+
+      const directionForTorch =
+        localPlayerId && playerId === localPlayerId
+          ? localFacingDirection ?? player.direction ?? 'down'
+          : player.direction ?? 'down';
+
+      anchor = getTorchGpuFlameAnchorWorld({
+        isOnWater: player.isOnWater,
+        worldX,
+        worldY,
+        direction: directionForTorch,
+        jumpStartTimeMs: player.jumpStartTimeMs,
+        swingStartTimeMs: Number(equipment?.swingStartTimeMs ?? 0),
+        nowMs,
+      });
     }
 
     out.push({

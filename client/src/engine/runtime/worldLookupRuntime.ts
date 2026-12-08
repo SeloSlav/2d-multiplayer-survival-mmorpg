@@ -5,7 +5,7 @@ import { isOceanTileTag, isWaterTileTag } from '../../utils/tileTypeGuards';
 import { ShoreAmbienceRuntime } from './shoreAmbience';
 
 const EMPTY_MAP = new Map<string, unknown>();
-const WORLD_TILE_RENDER_BUFFER_TILES = 4;
+const WORLD_TILE_RENDER_BUFFER_TILES = 8;
 
 interface WorldChunkData {
   chunkSize?: number;
@@ -66,6 +66,10 @@ function getWorldChunkSize(worldChunkDataMap: Map<string, WorldChunkData> | unde
 }
 
 export class WorldLookupRuntime {
+  private window?: Pick<WorldLookupRuntimeSnapshot, 'visibleWorldTiles' | 'waterTileLookup' | 'seaTransitionTileLookup'> & {
+    source: WorldLookupRuntimeOptions['worldChunkDataMap'];
+    bounds: string;
+  };
   private readonly shoreAmbience = new ShoreAmbienceRuntime();
 
   update({
@@ -79,21 +83,23 @@ export class WorldLookupRuntime {
     const tileSize = gameConfig.tileSize;
     const viewTileX = Math.floor((-cameraOffsetX) / tileSize);
     const viewTileY = Math.floor((-cameraOffsetY) / tileSize);
-    const bufferedViewTileX = viewTileX - WORLD_TILE_RENDER_BUFFER_TILES;
-    const bufferedViewTileY = viewTileY - WORLD_TILE_RENDER_BUFFER_TILES;
     const worldChunkSize = getWorldChunkSize(worldChunkDataMap);
-
-    const visibleWorldTiles = this.buildVisibleWorldTiles({
-      worldChunkDataMap,
-      canvasWidth,
-      canvasHeight,
-      tileSize,
-      worldChunkSize,
-      bufferedViewTileX,
-      bufferedViewTileY,
-    });
-    const waterTileLookup = this.buildWaterTileLookup(visibleWorldTiles);
-    const seaTransitionTileLookup = this.buildSeaTransitionTileLookup(visibleWorldTiles);
+    // Keep a full block of source tiles beyond the camera. Advancing one tile should
+    // neither discard data for a visible block nor invalidate its transition neighbors.
+    const minX = Math.floor((viewTileX - WORLD_TILE_RENDER_BUFFER_TILES) / worldChunkSize) * worldChunkSize;
+    const minY = Math.floor((viewTileY - WORLD_TILE_RENDER_BUFFER_TILES) / worldChunkSize) * worldChunkSize;
+    const maxX = Math.ceil((Math.ceil((-cameraOffsetX + canvasWidth) / tileSize) + WORLD_TILE_RENDER_BUFFER_TILES) / worldChunkSize) * worldChunkSize;
+    const maxY = Math.ceil((Math.ceil((-cameraOffsetY + canvasHeight) / tileSize) + WORLD_TILE_RENDER_BUFFER_TILES) / worldChunkSize) * worldChunkSize;
+    const bounds = `${minX},${minY},${maxX},${maxY}`;
+    if (!this.window || this.window.source !== worldChunkDataMap || this.window.bounds !== bounds) {
+      const visibleWorldTiles = this.buildVisibleWorldTiles(worldChunkDataMap, worldChunkSize, minX, minY, maxX, maxY);
+      this.window = {
+        source: worldChunkDataMap, bounds, visibleWorldTiles,
+        waterTileLookup: this.buildWaterTileLookup(visibleWorldTiles),
+        seaTransitionTileLookup: this.buildSeaTransitionTileLookup(visibleWorldTiles),
+      };
+    }
+    const { visibleWorldTiles, waterTileLookup, seaTransitionTileLookup } = this.window;
 
     return {
       visibleWorldTiles,
@@ -107,36 +113,18 @@ export class WorldLookupRuntime {
   }
 
   stop(): void {
+    this.window = undefined;
     this.shoreAmbience.stop();
   }
 
-  private buildVisibleWorldTiles({
-    worldChunkDataMap,
-    canvasWidth,
-    canvasHeight,
-    tileSize,
-    worldChunkSize,
-    bufferedViewTileX,
-    bufferedViewTileY,
-  }: {
-    worldChunkDataMap: Map<string, WorldChunkData> | undefined;
-    canvasWidth: number;
-    canvasHeight: number;
-    tileSize: number;
-    worldChunkSize: number;
-    bufferedViewTileX: number;
-    bufferedViewTileY: number;
-  }): Map<string, unknown> {
+  private buildVisibleWorldTiles(
+    chunkSource: WorldLookupRuntimeOptions['worldChunkDataMap'], worldChunkSize: number,
+    minX: number, minY: number, maxTileX: number, maxTileY: number,
+  ): Map<string, unknown> {
     const map = new Map<string, unknown>();
-    const extraTiles = WORLD_TILE_RENDER_BUFFER_TILES * 2;
-    const tilesHorz = Math.ceil(canvasWidth / tileSize) + extraTiles;
-    const tilesVert = Math.ceil(canvasHeight / tileSize) + extraTiles;
-    const minTileX = Math.max(0, bufferedViewTileX);
-    const minTileY = Math.max(0, bufferedViewTileY);
-    const maxTileX = bufferedViewTileX + tilesHorz;
-    const maxTileY = bufferedViewTileY + tilesVert;
-    const chunkSource = worldChunkDataMap ?? new Map<string, WorldChunkData>();
-
+    if (!chunkSource) return map;
+    const minTileX = Math.max(0, minX);
+    const minTileY = Math.max(0, minY);
     for (let ty = minTileY; ty < maxTileY; ty++) {
       for (let tx = minTileX; tx < maxTileX; tx++) {
         const cx = Math.floor(tx / worldChunkSize);

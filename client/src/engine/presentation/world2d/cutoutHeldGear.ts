@@ -45,7 +45,9 @@ export interface MountedGear {
   grip: GripPoint;
   supportGrip?: GripPoint;
   size: number;
-  mode: 'upright' | 'carry' | 'aim' | 'thrust';
+  mode: 'upright' | 'carry' | 'aim' | 'thrust' | 'drink';
+  drinkLift?: number;
+  torchTipInFrame?: DOMPoint;
   artAngle?: number;
   mirrorArt?: boolean;
   twoHanded?: boolean;
@@ -141,6 +143,9 @@ export function resolvePaintedGrip(name: string, sprite: GearSprite): MountedGea
   const armoryGrip = armoryGrips[name];
   if (armoryGrip) return { sprite, ...armoryGrip };
   switch (name) {
+    case 'Torch': return { sprite, grip: [0.51, 0.76], size: 37, mode: 'upright', torchTipInFrame: new DOMPoint() };
+    case 'Reed Water Bottle': return { sprite, grip: [0.48, 0.22], size: 21, mode: 'drink' };
+    case 'Plastic Water Jug': return { sprite, grip: [0.73, 0.15], size: 25, mode: 'drink' };
     case 'Stone Pickaxe': return { sprite, grip: [0.5, 0.78], size: 42, mode: 'upright' };
     case 'Repair Hammer': return { sprite, grip: [0.52, 0.78], size: 38, mode: 'upright' };
     case 'Kayak Paddle': return { sprite, grip: [0.49, 0.84], size: 53, mode: 'upright' };

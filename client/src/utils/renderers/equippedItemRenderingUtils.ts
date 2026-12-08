@@ -1,3 +1,4 @@
+import { CUTOUT_PLAYER_DRAW_SCALE, CUTOUT_PLAYER_GROUND_OFFSET } from '../../engine/presentation/world2d/grassLayout';
 /**
  * equippedItemRenderingUtils - Equipped item and melee attack rendering.
  *
@@ -350,7 +351,8 @@ export const renderEquippedItem = (
   localPlayerId?: string,
   serverSyncedDirection?: string, // Optional: Server-synced direction for accurate attack arc display
   applyUnderwaterTint?: boolean, // Apply teal underwater tint when snorkeling
-  toolDodgeRollSpin?: ToolDodgeRollSpin | null
+  toolDodgeRollSpin?: ToolDodgeRollSpin | null,
+  paintedPlayer = false,
 ) => {
   // DEBUG: Log item being rendered
   // if (localPlayerId && player.identity.toHexString() === localPlayerId) {
@@ -838,6 +840,13 @@ export const renderEquippedItem = (
     ctx.filter = 'sepia(20%) hue-rotate(140deg) saturate(120%)';
   }
   
+  if (paintedPlayer) {
+    const originX = player.positionX + shakeX;
+    const originY = player.positionY + shakeY - jumpOffset + (player.isOnWater ? 0 : CUTOUT_PLAYER_GROUND_OFFSET);
+    ctx.translate(originX, originY);
+    ctx.scale(CUTOUT_PLAYER_DRAW_SCALE, CUTOUT_PLAYER_DRAW_SCALE);
+    ctx.translate(-originX, -originY);
+  }
   ctx.translate(pivotX, pivotY); 
 
   // Apply general orientation/scaling based on player direction (and spear specifics)

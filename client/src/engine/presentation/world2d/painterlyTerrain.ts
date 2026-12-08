@@ -32,7 +32,7 @@ export const PAINTERLY_TERRAIN_URLS = {
 
 const PAINTED_REPEAT_TILES = 6;
 const paintedImages = new WeakSet<HTMLImageElement>();
-const patternsByContext = new WeakMap<CanvasRenderingContext2D, WeakMap<HTMLImageElement, CanvasPattern>>();
+const repeats = new WeakMap<HTMLImageElement, HTMLCanvasElement>();
 
 export function registerPaintedTerrainImage(image: HTMLImageElement): void {
     paintedImages.add(image);
@@ -48,24 +48,27 @@ export function drawTerrainTexture(
     x: number, y: number, size: number, tileSize: number,
 ): void {
     if (paintedImages.has(image)) {
-        let patterns = patternsByContext.get(ctx);
-        if (!patterns) {
-            patterns = new WeakMap();
-            patternsByContext.set(ctx, patterns);
-        }
-        let pattern = patterns.get(image);
-        if (!pattern) {
-            const created = ctx.createPattern(image, 'repeat');
-            if (created) {
-                const span = tileSize * PAINTED_REPEAT_TILES;
-                created.setTransform({ a: span / image.naturalWidth, d: span / image.naturalHeight });
-                patterns.set(image, created);
-                pattern = created;
+        const span = tileSize * PAINTED_REPEAT_TILES;
+        // The extra row and column wrap the one-pixel tile overdraw at repeat boundaries.
+        let repeat = repeats.get(image);
+        if (!repeat || repeat.width !== span + 1) {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = span + 1;
+            const painter = canvas.getContext('2d');
+            const pattern = painter?.createPattern(image, 'repeat');
+            if (painter && pattern) {
+                painter.imageSmoothingEnabled = false;
+                pattern.setTransform({ a: span / image.naturalWidth, d: span / image.naturalHeight });
+                painter.fillStyle = pattern;
+                painter.fillRect(0, 0, canvas.width, canvas.height);
+                repeats.set(image, canvas);
+                repeat = canvas;
             }
         }
-        if (pattern) {
-            ctx.fillStyle = pattern;
-            ctx.fillRect(x, y, size, size);
+        if (repeat && repeat.width === span + 1) {
+            const sx = ((x % span) + span) % span;
+            const sy = ((y % span) + span) % span;
+            ctx.drawImage(repeat, sx, sy, size, size, x, y, size, size);
             return;
         }
     }

@@ -1,3 +1,4 @@
+import { paintedTorchTips } from '../../utils/renderers/torchFlameAnchorWorldUtils';
 import {
     DroppedItem as SpacetimeDBDroppedItem,
     Campfire as SpacetimeDBCampfire,
@@ -1064,8 +1065,9 @@ export class DayNightCycleRuntime {
                     ? findEnclosingCluster(renderPositionX, renderPositionY, buildingClusters)
                     : null;
                 
-                const lightScreenX = renderPositionX + cameraOffsetX;
-                const lightScreenY = renderPositionY + cameraOffsetY;
+                const tip = paintedTorchTips.get(playerId);
+                const lightScreenX = (tip?.x ?? renderPositionX) + cameraOffsetX;
+                const lightScreenY = (tip?.y ?? renderPositionY) + cameraOffsetY;
 
                 // TORCH CUTOUT - 1.25x larger inner bright area with natural rustic gradient
                 const flicker = sampleStableLightFlicker(renderPositionX, renderPositionY, TORCH_FLICKER_AMOUNT, 0, 0, 1.05);

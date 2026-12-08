@@ -311,10 +311,10 @@ export function renderEntityWorldPasses(options: RenderEntityWorldPassesOptions)
           ctx.beginPath();
           ctx.rect(player.positionX - 2000, player.positionY - 2000, 4000, 2000);
           ctx.clip();
-          renderEquippedItem(ctx, player, equipment!, itemDef!, itemDefinitions, itemImg!, nowMs, 0, itemImagesRef.current, activeConsumableEffects, localPlayerId, player.direction);
+          renderEquippedItem(ctx, player, equipment!, itemDef!, itemDefinitions, itemImg!, nowMs, 0, itemImagesRef.current, activeConsumableEffects, localPlayerId, player.direction, false, undefined, cutoutReady);
           ctx.restore();
         } else {
-          renderEquippedItem(ctx, player, equipment!, itemDef!, itemDefinitions, itemImg!, nowMs, 0, itemImagesRef.current, activeConsumableEffects, localPlayerId, player.direction);
+          renderEquippedItem(ctx, player, equipment!, itemDef!, itemDefinitions, itemImg!, nowMs, 0, itemImagesRef.current, activeConsumableEffects, localPlayerId, player.direction, false, undefined, cutoutReady);
         }
       };
 

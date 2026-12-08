@@ -1,3 +1,4 @@
+import { CUTOUT_PLAYER_DRAW_SCALE } from '../../engine/presentation/world2d/grassLayout';
 /**
  * swimmingEffectsUtils - Underwater and swimming visual effects.
  *
@@ -611,8 +612,9 @@ export function renderUnderwaterShadowIfOverWater(
   isPlayerOverDeepSea: boolean = false,
   sourceFrame?: { width: number; height: number },
 ): void {
-  const drawWidth = gameConfig.playerSpriteWidth;
-  const drawHeight = gameConfig.playerSpriteHeight;
+  const scale = sourceFrame ? CUTOUT_PLAYER_DRAW_SCALE : 1;
+  const drawWidth = gameConfig.playerSpriteWidth * scale;
+  const drawHeight = gameConfig.playerSpriteHeight * scale;
   const spriteBaseX = playerPosX - drawWidth / 2;
   const spriteBaseY = playerPosY - drawHeight / 2;
   const shadowOffsetX = isPlayerOverDeepSea ? DEEP_SEA_UNDERWATER_SHADOW_OFFSET_X : UNDERWATER_SHADOW_OFFSET_X;

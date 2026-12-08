@@ -13,6 +13,7 @@ import {
   syncCampfireSmokePlumeBuild,
   buildCampfireBurningStateMap,
 } from '../../utils/renderers/campfireSmokePlumeReach';
+import { paintedTorchTips } from '../../utils/renderers/torchFlameAnchorWorldUtils';
 import { buildTorchFireGpuOverlayEmitters } from '../../utils/renderers/torchFireOverlayEmitters';
 import { factionSnapshot } from '../runtime/factionWorld';
 import { paintFactionWorld } from '../presentation/world2d/paintFactionWorld';
@@ -262,6 +263,7 @@ export function renderGameCanvasFrame(args: any): void {
 
   beginProjectileRenderPass(frameStartTime);
 
+  paintedTorchTips.clear();
   const nowMs = Date.now();
   const currentWorldMouseX = worldMousePosRef.current.x;
   const currentWorldMouseY = worldMousePosRef.current.y;
@@ -586,7 +588,7 @@ export function renderGameCanvasFrame(args: any): void {
     localFacingDirection: torchLocalFacingNow,
     localPredictedPosition: currentPredictedPosition,
     remotePlayerInterpolation,
-    nowMs: fireOverlayTimeMs,
+    nowMs,
   });
   const hookEmitters =
     typeof computeCampfireFireOverlayEmitters === 'function'

@@ -1,3 +1,4 @@
+import { babushkaMotionAtlas } from './babushkaMotionArt';
 import { gameConfig } from '../../../config/gameConfig';
 import type { ActiveEquipment, InventoryItem, ItemDefinition } from '../../../generated/types';
 import type { WornArmor } from '../wornArmor';
@@ -26,7 +27,8 @@ function loadAtlas(url: string) {
 export function cutoutPlayerReady() {
   art ??= { hero: loadAtlas(heroUrl), props: propsAtlas ??= loadAtlas(propsUrl), armor: loadAtlas(armorUrl) };
   const { hero, props, armor } = art;
-  return hero.complete && props.complete && armor.complete &&
+  const motion = babushkaMotionAtlas();
+  return motion.complete && motion.naturalWidth > 0 && hero.complete && props.complete && armor.complete &&
     hero.naturalWidth > 0 && props.naturalWidth > 0 && armor.naturalWidth > 0;
 }
 
@@ -41,9 +43,9 @@ export interface CutoutPlayerLoadout {
   swing?: number;
 }
 
-// Keep the light emitters and dedicated consumable poses in their shared pass.
+// These items still have dedicated painters.
 const separateItemPoses = new Set([
-  'Torch', 'Flashlight', 'Bandage', 'Selo Olive Oil', 'Reed Water Bottle', 'Plastic Water Jug',
+  'Flashlight', 'Bandage', 'Selo Olive Oil',
 ]);
 
 export function resolvePlayerHeldItem(
@@ -76,6 +78,8 @@ export function resolveCutoutHeldItem(
   if (item.name === 'Lantern') return 'lantern';
   if (separateItemPoses.has(item.name)) return null;
   const painted = getPaintedItemArt(item);
+  // The legacy painter covers the loading frame with its own icon orientation.
+  if (!painted && (item.name === 'Torch' || item.name === 'Reed Water Bottle' || item.name === 'Plastic Water Jug')) return null;
   const sprite = painted ?? asGearSprite(icon);
   if (!sprite) return null;
   const mounted = painted ? resolvePaintedGrip(item.name, sprite) : resolveWristGrip(item.name, sprite);

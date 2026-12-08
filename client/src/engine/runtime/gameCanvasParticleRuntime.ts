@@ -664,6 +664,8 @@ export class GameCanvasParticleRuntime {
           : player.direction ?? 'down';
 
       const anchor = getTorchGpuFlameAnchorWorld({
+        playerId,
+        isOnWater: player.isOnWater,
         worldX: player.positionX,
         worldY: player.positionY,
         direction: directionForTorch,

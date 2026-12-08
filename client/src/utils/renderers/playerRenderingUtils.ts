@@ -25,7 +25,10 @@ import { drawShadow, drawDynamicGroundShadow } from './shadowUtils';
 import { drawSwimmingEffectsUnder, drawSwimmingEffectsOver, drawShorelineWaterLine } from './swimmingEffectsUtils';
 import { getCachedRadialGradient, getCachedLinearGradient } from './gradientCacheUtils';
 import { JUMP_DURATION_MS } from '../../config/gameConfig'; // Import the constant
+import { paintedTorchTips, drawTorchFlameCore } from './torchFlameAnchorWorldUtils';
+import { isCampfireFireWebGLOverlayAvailable } from './campfireFireOverlayUtils';
 import { CUTOUT_FRAME_RESOLUTION, drawCutoutPlayerFrame, type CutoutPlayerLoadout } from '../../engine/presentation/world2d/cutoutPlayer';
+import { CUTOUT_PLAYER_DRAW_SCALE, CUTOUT_PLAYER_GROUND_OFFSET } from '../../engine/presentation/world2d/grassLayout';
 
 /** Get player with predicted/interpolated position for rendering (swimming/shadow logic). */
 export function getPlayerForRendering<T extends { positionX: number; positionY: number; direction: string }>(
@@ -718,29 +721,29 @@ export const renderPlayer = (
   }
   // --- End Knockback Interpolation Logic ---
 
+  const held = cutoutLoadout?.item;
+  const mounted = held && typeof held === 'object' && 'sprite' in held ? held : null;
   let isUsingItem = false;
   let isUsingSeloOliveOil = false;
+  let isDrinkingWater = false;
+  if (mounted?.mode === 'drink') mounted.drinkLift = 0;
   if (!isCorpse && activeConsumableEffects && player.identity) {
-    const playerHexId = player.identity.toHexString();
     for (const effect of activeConsumableEffects.values()) {
-      // Check if this player is using a bandage on themselves
-      if (effect.effectType.tag === "BandageBurst" && effect.playerId.toHexString() === playerHexId) {
-        isUsingItem = true;
-        break;
-      }
-      // Check if this player is healing someone else
-      if (effect.effectType.tag === "RemoteBandageBurst" && effect.playerId.toHexString() === playerHexId) {
-        isUsingItem = true;
-        break;
-      }
-      // Check if this player is using Selo Olive Oil (HealthRegen effect with 2-second duration)
-      if (effect.effectType.tag === "HealthRegen" && effect.playerId.toHexString() === playerHexId) {
-        // Check if this is a short-duration effect (2 seconds for Selo Olive Oil vs longer for other items)
-        const effectDurationMs = Number(effect.endsAt.microsSinceUnixEpoch / 1000n) - Number(effect.startedAt.microsSinceUnixEpoch / 1000n);
-        if (effectDurationMs <= 2500) { // 2.5 seconds to account for slight timing variations
-          isUsingSeloOliveOil = true;
-          break;
+      if (effect.playerId.toHexString() !== playerHexId) continue;
+      const tag = effect.effectType.tag;
+      if (tag === 'WaterDrinking') {
+        isDrinkingWater = true;
+        if (mounted?.mode === 'drink') {
+          const start = Number(effect.startedAt.microsSinceUnixEpoch / 1000n);
+          const end = Number(effect.endsAt.microsSinceUnixEpoch / 1000n);
+          mounted.drinkLift = Math.max(0, Math.min(1, (nowMs - start) / 300, (end - nowMs) / 300));
         }
+      } else if (tag === 'BandageBurst' || tag === 'RemoteBandageBurst') {
+        isUsingItem = true;
+      } else if (tag === 'HealthRegen') {
+        // Olive oil has a short (two-second) regeneration effect.
+        const durationMs = Number((effect.endsAt.microsSinceUnixEpoch - effect.startedAt.microsSinceUnixEpoch) / 1000n);
+        if (durationMs <= 2500) isUsingSeloOliveOil = true;
       }
     }
   }
@@ -856,19 +859,13 @@ export const renderPlayer = (
     }
   }
 
-  // --- TEST: Increase sprite size ---
-  const drawWidth = gameConfig.playerSpriteWidth;
-  const drawHeight = gameConfig.playerSpriteHeight;
-  const spriteBaseX = currentDisplayX - drawWidth / 2 + shakeX;
-  const spriteBaseY = currentDisplayY - drawHeight / 2 + shakeY;
   const finalJumpOffsetY = isCorpse ? 0 : jumpOffsetY;
-  const spriteDrawY = spriteBaseY - finalJumpOffsetY;
 
   // Flash Logic (uses clientCombatEffectElapsed via effectiveHitElapsed)
   const isFlashing = !isCorpse && !player.isDead && effectiveHitElapsed < PLAYER_HIT_FLASH_DURATION_MS;
 
   // Define shadow base offset here to be used by both online/offline
-  const shadowBaseYOffset = drawHeight * 0.4; 
+  const shadowBaseYOffset = gameConfig.playerSpriteHeight * 0.4;
   const finalIsOnline = isCorpse ? false : isOnline;
 
   // --- Draw Dynamic Ground Shadow (for living players only) ---
@@ -911,12 +908,20 @@ export const renderPlayer = (
     loadout: cutoutLoadout,
   });
   if (cutout) currentSpriteImg = cutout;
+  const drawScale = cutout ? CUTOUT_PLAYER_DRAW_SCALE : 1;
+  const drawWidth = gameConfig.playerSpriteWidth * drawScale;
+  const drawHeight = gameConfig.playerSpriteHeight * drawScale;
+  // Scale about the feet on land and the split between the two sprite halves in water.
+  const anchorOffset = isSwimming ? 0 : CUTOUT_PLAYER_GROUND_OFFSET;
+  const spriteBaseX = currentDisplayX + shakeX - drawWidth / 2;
+  const spriteDrawY = currentDisplayY + shakeY - finalJumpOffsetY - drawHeight / 2 - (drawScale - 1) * anchorOffset;
+  const sourcePixelsPerWorldPixel = CUTOUT_FRAME_RESOLUTION / drawScale;
   const sourceX = cutout ? 0 : sx;
   const sourceY = cutout ? 0 : sy;
   const sourceWidth = cutout?.width ?? gameConfig.spriteWidth;
   const sourceHeight = cutout?.height ?? gameConfig.spriteHeight;
-  const frameDrawWidth = cutout ? sourceWidth / CUTOUT_FRAME_RESOLUTION : drawWidth;
-  const frameDrawHeight = cutout ? sourceHeight / CUTOUT_FRAME_RESOLUTION : drawHeight;
+  const frameDrawWidth = cutout ? sourceWidth / sourcePixelsPerWorldPixel : drawWidth;
+  const frameDrawHeight = cutout ? sourceHeight / sourcePixelsPerWorldPixel : drawHeight;
   const padX = (frameDrawWidth - drawWidth) / 2;
   const padY = (frameDrawHeight - drawHeight) / 2;
   const frameX = spriteBaseX - padX;
@@ -947,7 +952,7 @@ export const renderPlayer = (
       // Keep that pivot at the original feet while including the weapon above it.
       shadowSpriteCtx.drawImage(
         currentSpriteImg, // UPDATED: Use selected sprite
-        sourceX, sourceY, sourceWidth, sourceHeight - padY * CUTOUT_FRAME_RESOLUTION,
+        sourceX, sourceY, sourceWidth, sourceHeight - padY * sourcePixelsPerWorldPixel,
         0, 0, gameConfig.spriteWidth, gameConfig.spriteHeight    // Destination: full temporary canvas
       );
       
@@ -1080,16 +1085,7 @@ export const renderPlayer = (
       ctx.shadowOffsetX = 0;
       ctx.shadowOffsetY = 0;
     } else if (activeConsumableEffects) {
-      // Check for water drinking effect
-      let isDrinkingWater = false;
-      for (const effect of activeConsumableEffects.values()) {
-        if (effect.effectType.tag === 'WaterDrinking' && effect.playerId.toHexString() === player.identity.toHexString()) {
-          isDrinkingWater = true;
-          break;
-        }
-      }
-
-            if (isDrinkingWater) {
+      if (isDrinkingWater) {
         const pulseSpeed = 800; // Slightly faster pulse for water drinking
         const minGlowAlpha = 0.6;
         const maxGlowAlpha = 0.9;
@@ -1195,7 +1191,7 @@ export const renderPlayer = (
         } else {
           // Gradient teal tint for bottom half (swimming) — deeper = more teal (Phase 3a: cached)
           const gradient = getCachedLinearGradient(
-            offscreenCtx, 0, startY, 0, offscreenCanvas.height - padY * CUTOUT_FRAME_RESOLUTION,
+            offscreenCtx, 0, startY, 0, offscreenCanvas.height - padY * sourcePixelsPerWorldPixel,
             [[0, 'rgba(0, 50, 75, 0.25)'], [1, 'rgba(0, 75, 110, 0.52)']],
             1,
             'swim'
@@ -1215,6 +1211,7 @@ export const renderPlayer = (
     // --- End Prepare sprite on offscreen canvas ---
 
     // Apply rotation if player is offline (or dead, though dead players are skipped earlier)
+    let bodyRotation = 0;
     if (!finalIsOnline && !(cutout && !isCorpse && player.isKnockedOut)) {
       let rotationAngleRad = 0;
       switch (player.direction) {
@@ -1229,6 +1226,7 @@ export const renderPlayer = (
           break;
       }
       ctx.translate(centerX, centerY);
+      bodyRotation = rotationAngleRad;
       ctx.rotate(rotationAngleRad);
       ctx.translate(-centerX, -centerY);
     }
@@ -1307,17 +1305,24 @@ export const renderPlayer = (
       }
     }
 
-    // --- MODIFICATION: Reset shadow properties after drawing the potentially glowing sprite ---
-    let isDrinkingWater = false;
-    if (activeConsumableEffects) {
-      for (const effect of activeConsumableEffects.values()) {
-        if (effect.effectType.tag === 'WaterDrinking' && effect.playerId.toHexString() === player.identity.toHexString()) {
-          isDrinkingWater = true;
-          break;
-        }
+    if (cutout && mounted?.torchTipInFrame && player.isTorchLit && !isCorpse) {
+      const tip = mounted.torchTipInFrame;
+      const x = frameX + tip.x / sourcePixelsPerWorldPixel;
+      const y = frameY + tip.y / sourcePixelsPerWorldPixel;
+      const tipInThisHalf = renderHalfMode === 'bottom' ? tip.y >= sourceHeight / 2
+        : renderHalfMode === 'top' ? tip.y < sourceHeight / 2 : true;
+      if (tipInThisHalf) {
+        const dx = x - centerX;
+        const dy = y - centerY;
+        paintedTorchTips.set(playerHexId, {
+          x: centerX + dx * Math.cos(bodyRotation) - dy * Math.sin(bodyRotation),
+          y: centerY + dx * Math.sin(bodyRotation) + dy * Math.cos(bodyRotation),
+        });
+        if (!isCampfireFireWebGLOverlayAvailable()) drawTorchFlameCore(ctx, x, y, nowMs);
       }
     }
-    
+
+    // --- MODIFICATION: Reset shadow properties after drawing the potentially glowing sprite ---
     if ((!isCorpse && player.isKnockedOut) || isUsingItem || isUsingSeloOliveOil || isDrinkingWater || (activeConsumableEffects && activeConsumableEffects.size > 0)) {
       ctx.shadowColor = 'transparent'; // Or 'rgba(0,0,0,0)'
       ctx.shadowBlur = 0;

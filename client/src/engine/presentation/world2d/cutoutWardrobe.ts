@@ -1,5 +1,6 @@
 import regions from './art/wardrobe-regions.json';
 import { factionWardrobeSprite } from './factionWardrobeArt';
+import { babushkaMotionAtlas } from './babushkaMotionArt';
 
 type WardrobeView = 'front' | 'side' | 'back' | 'single' | 'sleeve';
 type Crop = readonly [x: number, y: number, width: number, height: number];
@@ -28,7 +29,7 @@ function getAtlas(url: string) {
 }
 
 export function preloadCutoutWardrobe() {
-  return Promise.allSettled(Object.values(urls).map(url => getAtlas(url).decode()));
+  return Promise.allSettled([babushkaMotionAtlas().decode(), ...Object.values(urls).map(url => getAtlas(url).decode())]);
 }
 
 export function getWardrobeSprite(name: string | undefined, view: WardrobeView): WardrobeSprite | null {

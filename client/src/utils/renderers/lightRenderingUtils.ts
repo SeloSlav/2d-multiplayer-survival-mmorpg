@@ -1,3 +1,4 @@
+import { paintedTorchTips } from './torchFlameAnchorWorldUtils';
 import { Player as SpacetimeDBPlayer, ItemDefinition as SpacetimeDBItemDefinition, ActiveEquipment as SpacetimeDBActiveEquipment, Lantern as SpacetimeDBLantern, Furnace as SpacetimeDBFurnace, Campfire as SpacetimeDBCampfire, Barbecue as SpacetimeDBBarbecue, RoadLamppost as SpacetimeDBRoadLamppost, Barrel as SpacetimeDBBarrel } from '../../generated/types';
 
 // Import rendering constants
@@ -285,7 +286,7 @@ export const renderPlayerTorchLight = ({
         if (itemDef && itemDef.name === "Torch") {
             const lightCenterX = renderPositionX ?? player.positionX;
             const lightCenterY = renderPositionY ?? player.positionY;
-            renderPortableFireLight(ctx, lightCenterX, lightCenterY, TORCH_LIGHT_RADIUS_BASE, TORCH_FLICKER_AMOUNT, 'torch', cameraOffsetX, cameraOffsetY, buildingClusters);
+            renderPortableFireLight(ctx, lightCenterX, lightCenterY, TORCH_LIGHT_RADIUS_BASE, TORCH_FLICKER_AMOUNT, 'torch', cameraOffsetX, cameraOffsetY, buildingClusters, paintedTorchTips.get(playerIdentityStr));
         }
     }
 }; 
@@ -304,12 +305,13 @@ function renderPortableFireLight(
     cacheKeyPrefix: string,
     cameraOffsetX: number,
     cameraOffsetY: number,
-    buildingClusters?: Map<string, BuildingCluster>
+    buildingClusters?: Map<string, BuildingCluster>,
+    tip?: { x: number; y: number }
 ): void {
     const restoreClip = applyIndoorClip(ctx, lightCenterX, lightCenterY, cameraOffsetX, cameraOffsetY, buildingClusters);
 
-    const lightScreenX = lightCenterX + cameraOffsetX;
-    const lightScreenY = lightCenterY + cameraOffsetY;
+    const lightScreenX = (tip?.x ?? lightCenterX) + cameraOffsetX;
+    const lightScreenY = (tip?.y ?? lightCenterY) + cameraOffsetY;
     const flicker = sampleStableLightFlicker(lightCenterX, lightCenterY, flickerAmount, 0.3, 0.2, 1.05);
     const rustixLightX = lightScreenX + flicker.offsetX;
     const rustixLightY = lightScreenY + flicker.offsetY;

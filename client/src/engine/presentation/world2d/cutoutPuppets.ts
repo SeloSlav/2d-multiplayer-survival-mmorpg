@@ -1,3 +1,5 @@
+import { bodyMotion, paintPlantedLeg, pitchY } from './babushkaMotion';
+import { motionSprite } from './babushkaMotionArt';
 import type { WornArmor } from '../wornArmor';
 import { paintGearSprite, type MountedGear } from './cutoutHeldGear';
 import { getWardrobeSprite, paintMountedGlove, paintWardrobeSprite, type WardrobeSprite } from './cutoutWardrobe';
@@ -155,6 +157,8 @@ function paintArm(
   const reach = mounted?.mode === 'thrust' ? 4.5 * use : 0;
   ctx.save();
   ctx.translate(x, -56);
+  // In the rear view the carrying arm reaches away from the back of the coat.
+  if (mirror && (mounted?.mode === 'drink' || mounted?.torchTipInFrame)) ctx.scale(-1, 1);
   ctx.rotate(shoulder);
   if (sleeve) {
     paintLimbSection(ctx, sleeve, 0, 0.62, -4, 12, 18, mirror && !!sleeve.replacesBody);
@@ -209,7 +213,8 @@ function paintMountedGear(
   const recoil = Math.max(gear.recoil ?? 0, gear.mode === 'aim' ? action * 0.45 : 0);
   const reload = gear.reload ?? 0;
   ctx.rotate(aiming ? aimAngle - wristAngle + reload * 0.73 - recoil * 0.22
-    : gear.mode === 'upright' ? -wristAngle + 0.26 - action * 1.12 : -action * 0.3);
+    : gear.mode === 'drink' ? -wristAngle - (gear.drinkLift ?? 0) * 1.12
+    : gear.mode === 'upright' ? -wristAngle + (gear.torchTipInFrame ? 0.46 : 0.26) - action * 1.12 : -action * 0.3);
   if (aiming && gear.supportGrip && Math.abs(aimAngle) > 0.7) ctx.scale(0.72, 1);
   const [, , sw, sh] = gear.sprite.source;
   const unit = gear.size / Math.max(sw, sh);
@@ -218,6 +223,12 @@ function paintMountedGear(
   ctx.save();
   ctx.rotate(gear.artAngle ?? 0);
   if (gear.mirrorArt) ctx.scale(-1, 1);
+  if (gear.torchTipInFrame) {
+    // The top of the wrapped wick in the cropped torch painting, in the same transform as the grip.
+    const tip = ctx.getTransform().transformPoint({ x: (0.54 - gear.grip[0]) * width, y: (0.09 - gear.grip[1]) * height });
+    gear.torchTipInFrame.x = tip.x;
+    gear.torchTipInFrame.y = tip.y;
+  }
   paintGearSprite(ctx, gear.sprite, -gear.grip[0] * width, -gear.grip[1] * height, width, height);
   ctx.restore();
   if (gear.ammo) {
@@ -250,70 +261,12 @@ function fitSupportArm(
   return { shoulder: Math.atan2(-x, y) - Math.atan2(11 * Math.sin(bend), 10 + 11 * Math.cos(bend)), elbow: bend };
 }
 
-export function paintBabushka(
-  ctx: CanvasRenderingContext2D, hero: CanvasImageSource, props: CanvasImageSource, pose: BabushkaPose,
-  armorAtlas?: CanvasImageSource,
-) {
-  const side = pose.facing === 'left' || pose.facing === 'right';
-  const back = pose.facing === 'back';
-  const view = side ? 'side' : back ? 'back' : 'front';
-  const artwork = views[view];
-  const wardrobe = armorViews[view];
-  const armor = pose.armor;
-  const swimming = pose.motion === 'swim';
-  const swing = Math.sin(pose.gait) * pose.stride;
-  const lift = Math.abs(swing) * -1.9 + Math.sin(pose.time * 2.4) * (swimming ? 2 : 0.5);
-  // The windup and follow-through use the same wrist attachment as the idle pose.
-  const action = pose.use > 0 ? Math.sin(Math.PI * pose.use) : 0;
-  const actionAngle = pose.item === 'lantern' ? -0.85 * action : action * (-2.3 + pose.use * 0.8);
+type BodyView = keyof typeof views;
 
-  ctx.save();
-  ctx.translate(pose.x, pose.y);
-  ctx.scale(pose.scale, pose.scale);
-  if (pose.shadow !== false) shadow(ctx, side ? 18 : 20, 4);
-  ctx.scale(pose.facing === 'left' ? -1 : 1, 1);
-  if (pose.motion === 'crouch') ctx.scale(1.05, 0.78);
-  if (pose.motion === 'jump') ctx.rotate(side ? -0.10 : 0);
-  if (pose.motion === 'dodge' || pose.motion === 'downed') {
-    const roll = pose.dodge ?? 0;
-    ctx.translate(0, -40);
-    ctx.rotate(pose.motion === 'downed' ? Math.PI / 2 : -roll * Math.PI * 2);
-    if (pose.motion === 'dodge') ctx.scale(1, 1 - Math.sin(roll * Math.PI) * 0.35);
-    ctx.translate(0, 40);
-  }
-
-  const pants = getWardrobeSprite(armor?.legs, 'single');
-  const boots = getWardrobeSprite(armor?.feet, 'single');
-  ctx.globalAlpha = 0.76;
-  paintLeg(ctx, hero, armorAtlas, armor, pants, boots, side ? -5 : -7, -swing, side || back ? 1 : -1);
-  ctx.globalAlpha = 1;
-  paintLeg(ctx, hero, armorAtlas, armor, pants, boots, side ? 5 : 7, swing, back ? -1 : 1);
-
-  ctx.translate(0, lift);
-  const nearShoulder = side ? -4 : 12;
-  const farShoulder = side ? 5 : -12;
-  const armTravel = swimming ? swing * 0.85 : swing * 0.47;
-  const farItem = back ? pose.item : null;
-  const mounted = pose.item && typeof pose.item === 'object' && 'sprite' in pose.item ? pose.item : null;
-  const aiming = mounted?.mode === 'aim' || mounted?.mode === 'thrust';
-  const holdingToolUpright = mounted?.mode === 'upright';
-  const aimAngle = side ? -0.06 : back ? -1.21 : 1.16;
-  const movingThroughAim = aiming ? armTravel * 0.20 : armTravel;
-  const actionInHold = mounted?.mode === 'thrust' ? -0.37 * action : 0;
-  const recoil = Math.max(mounted?.recoil ?? 0, mounted?.mode === 'aim' ? action * 0.45 : 0);
-  const recovery = (mounted?.reload ?? 0) * 0.52 + recoil * 0.22;
-  const forwardGrip = aiming && mounted?.twoHanded ? mounted.supportGrip : undefined;
-  const crossBody = !!forwardGrip && !side && !back;
-  const primaryShoulder = aiming ? (crossBody ? 0.72 : side ? -1.02 : -0.58) + recovery + actionInHold
-    : (holdingToolUpright ? -0.47 : -0.13) + movingThroughAim + actionAngle;
-  const primaryElbow = aiming ? (crossBody ? 1.21 : -0.64) + recovery * 0.4
-    : (holdingToolUpright ? -0.54 : -0.32) - action * 0.28;
-  const support = mounted && forwardGrip ? fitSupportArm(mounted, forwardGrip,
-    back ? farShoulder - nearShoulder : nearShoulder - farShoulder,
-    primaryShoulder, primaryElbow, aimAngle + (mounted.reload ?? 0) * 0.73 - recoil * 0.22, action, side) : null;
-  const supportShoulder = support?.shoulder ?? (aiming && mounted?.twoHanded ? -0.79 + recovery - movingThroughAim
-    : 0.17 - movingThroughAim);
-  const supportElbow = support?.elbow ?? (aiming && mounted?.twoHanded ? -0.73 : -0.27);
+function paintBackSlot(ctx: CanvasRenderingContext2D, armorAtlas: CanvasImageSource | undefined,
+  armor: WornArmor | undefined, view: BodyView) {
+  const side = view === 'side';
+  const back = view === 'back';
   const backGear = armor?.back;
   const hasCape = backGear?.endsWith('Cape') || backGear === 'Backdoor Cloak';
   const shield = backGear === 'Slab Shield';
@@ -326,41 +279,6 @@ export function paintBabushka(
     } else if (hasCape && !paintWardrobeSprite(ctx, backPart, side ? -24 : -20, -60, side ? 28 : 40, 46)
       && armorAtlas && !hasFactionWardrobePart(backGear)) {
       paintArmor(ctx, armorAtlas, backGear, cape, side ? -24 : -19, -60, 34, 45);
-    }
-  }
-  const chest = armor?.chest;
-  const torso = getWardrobeSprite(chest, view);
-  const sleeve = getWardrobeSprite(chest, 'sleeve');
-  const glove = getWardrobeSprite(armor?.hands, 'single');
-  const supportInFront = crossBody || (view === 'front' && torso?.replacesBody);
-  if (!supportInFront) {
-    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, !side, farShoulder,
-      back ? primaryShoulder : supportShoulder, back ? primaryElbow : supportElbow,
-      farItem, back ? action : 0, aimAngle);
-  }
-  if (back && forwardGrip) {
-    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, false, nearShoulder,
-      supportShoulder, supportElbow, null, 0, aimAngle);
-  }
-  if (!torso?.replacesBody || !pants?.replacesBody) {
-    // The dress shares one source image. Keep just the bodice or just the
-    // skirt when its other half has been replaced by independently worn gear.
-    const [left, top, right, bottom] = artwork.dress;
-    const start = torso?.replacesBody ? 0.64 : 0;
-    const end = pants?.replacesBody ? 0.72 : 1;
-    paint(ctx, hero, [left, top + (bottom - top) * start, right, top + (bottom - top) * end],
-      side ? -12 : -17, -60 + 49 * start, side ? 27 : 34, 49 * (end - start));
-  }
-  if (torso?.replacesBody) {
-    paintWardrobeSprite(ctx, torso, side ? -12 : -16.5, -60, side ? 24 : 33, 37);
-  } else if (!paintWardrobeSprite(ctx, torso, side ? -12 : -16, -60, side ? 26 : 32, 27)) {
-    if (armorAtlas && chest && (isPlate(chest) || chest.includes('Fur '))) {
-      paintArmor(ctx, armorAtlas, chest, isPlate(chest) ? wardrobe.plate : wardrobe.coat,
-        side ? -11 : -16, -58, side ? 25 : 32, 27);
-    } else if (chest && !hasFactionWardrobePart(chest)) {
-      paintArmor(ctx, hero, chest, artwork.vest, side ? -9 : -12, -57, side ? 20 : 24, 22);
-    } else if (pose.vested) {
-      paint(ctx, hero, artwork.vest, side ? -9 : -12, -57, side ? 20 : 24, 22);
     }
   }
   if (backPart?.replacesBody) {
@@ -377,9 +295,49 @@ export function paintBabushka(
       paintArmor(ctx, armorAtlas, backGear, charm, side ? -13 : -10, -51, 18, 23);
     }
   }
-  ctx.save();
-  ctx.translate(side ? 2 : 0, -57);
-  ctx.rotate(swing * -0.06 + Math.sin(pose.time * 1.7) * 0.02);
+}
+
+function paintBodyLayers(ctx: CanvasRenderingContext2D, hero: CanvasImageSource, armorAtlas: CanvasImageSource | undefined,
+  pose: BabushkaPose, view: BodyView, pants: WardrobeSprite | null, folded: boolean, rolling: boolean) {
+  const armor = pose.armor;
+  const side = view === 'side';
+  const artwork = views[view];
+  const wardrobe = armorViews[view];
+  const chest = armor?.chest;
+  const torso = getWardrobeSprite(chest, view);
+  const poseView = rolling ? (view === 'back' ? 'rollBack' : 'rollFront')
+    : view === 'side' ? 'crouchSide' : view === 'back' ? 'crouchBack' : 'crouchFront';
+  const foldedDress = folded ? motionSprite(undefined, poseView) : null;
+  const foldedChest = folded && chest ? motionSprite(chest, poseView) : null;
+  const dressHeight = folded && !rolling ? 40 : 49;
+  if (!torso?.replacesBody || !pants?.replacesBody) {
+    // The dress shares one source image. Keep just the bodice or just the
+    // skirt when its other half has been replaced by independently worn gear.
+    const [left, top, right, bottom] = artwork.dress;
+    const start = torso?.replacesBody ? 0.64 : 0;
+    const end = pants?.replacesBody ? 0.72 : 1;
+    const [sx, sy, sw, sh] = foldedDress?.source ?? [left, top, right - left, bottom - top];
+    ctx.drawImage(foldedDress?.image ?? hero, sx, sy + sh * start, sw, sh * (end - start),
+      side ? -12 : -17, -60 + dressHeight * start, side ? 27 : 34, dressHeight * (end - start));
+  }
+  if (torso?.replacesBody) {
+    paintWardrobeSprite(ctx, foldedChest || torso, side ? -12 : -16.5, -60, side ? 24 : 33, 37);
+  } else if (!paintWardrobeSprite(ctx, foldedChest || torso, side ? -12 : -16, -60, side ? 26 : 32, 27)) {
+    if (armorAtlas && chest && (isPlate(chest) || chest.includes('Fur '))) {
+      paintArmor(ctx, armorAtlas, chest, isPlate(chest) ? wardrobe.plate : wardrobe.coat,
+        side ? -11 : -16, -58, side ? 25 : 32, 27);
+    } else if (chest && !hasFactionWardrobePart(chest)) {
+      paintArmor(ctx, hero, chest, artwork.vest, side ? -9 : -12, -57, side ? 20 : 24, 22);
+    } else if (pose.vested) {
+      paint(ctx, hero, artwork.vest, side ? -9 : -12, -57, side ? 20 : 24, 22);
+    }
+  }
+}
+
+function paintDressedHead(ctx: CanvasRenderingContext2D, hero: CanvasImageSource, armorAtlas: CanvasImageSource | undefined,
+  armor: WornArmor | undefined, view: BodyView) {
+  const artwork = views[view];
+  const wardrobe = armorViews[view];
   const head = armor?.head;
   const headPart = getWardrobeSprite(head, view);
   if (!headPart?.replacesBody) paint(ctx, hero, artwork.head, -15, -33, 30, 38);
@@ -388,16 +346,175 @@ export function paintBabushka(
     const part = plated ? wardrobe.helmet : wardrobe.hood;
     paintArmor(ctx, armorAtlas, head, part, -17, -37, 34, plated ? 36 : 42);
   }
-  ctx.restore();
-  if (supportInFront) {
-    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, true, farShoulder,
-      supportShoulder, supportElbow, null, 0, aimAngle);
+}
+
+export function paintBabushka(
+  ctx: CanvasRenderingContext2D, hero: CanvasImageSource, props: CanvasImageSource, pose: BabushkaPose,
+  armorAtlas?: CanvasImageSource,
+) {
+  const motion = bodyMotion(pose);
+  const { side, back, bend, tuck, cos, sin } = motion;
+  const view = side ? 'side' : back ? 'back' : 'front';
+  const armor = pose.armor;
+  const swimming = pose.motion === 'swim';
+  const swing = Math.sin(pose.gait) * pose.stride * (1 - tuck);
+  const lift = Math.abs(swing) * -1.9 + Math.sin(pose.time * 2.4) * (swimming ? 2 : 0.5);
+  // The windup and follow-through use the same wrist attachment as the idle pose.
+  const action = pose.use > 0 ? Math.sin(Math.PI * pose.use) : 0;
+  const actionAngle = pose.item === 'lantern' ? -0.85 * action : action * (-2.3 + pose.use * 0.8);
+
+  ctx.save();
+  ctx.translate(pose.x, pose.y);
+  ctx.scale(pose.scale, pose.scale);
+  if (pose.shadow !== false) shadow(ctx, side ? 18 : 20, 4);
+  ctx.scale(pose.facing === 'left' ? -1 : 1, 1);
+  if (pose.motion === 'jump') ctx.rotate(side ? -0.10 : 0);
+  if ((side && pose.motion === 'dodge') || pose.motion === 'downed') {
+    const roll = pose.dodge ?? 0;
+    ctx.translate(0, -40);
+    // The side artwork faces right. The facing transform mirrors this spin for leftward rolls.
+    const dodgeAngle = roll * Math.PI * 2;
+    ctx.rotate(pose.motion === 'downed' ? Math.PI / 2 : dodgeAngle);
+    if (pose.motion === 'dodge') ctx.scale(1, 1 - Math.sin(roll * Math.PI) * 0.35);
+    ctx.translate(0, 40);
   }
+
+  const pants = getWardrobeSprite(armor?.legs, 'single');
+  const boots = side ? getWardrobeSprite(armor?.feet, 'single') : null;
+  const paintLegs = () => {
+    if (side && !bend) {
+      ctx.globalAlpha = 0.76;
+      paintLeg(ctx, hero, armorAtlas, armor, pants, boots, -5, -swing, 1);
+      ctx.globalAlpha = 1;
+      paintLeg(ctx, hero, armorAtlas, armor, pants, boots, 5, swing, 1);
+    } else {
+      const leading = (motion.away ? -swing : swing) >= 0 ? 1 : -1;
+      const passing = Math.cos(pose.gait) * pose.stride * (1 - tuck);
+      paintPlantedLeg(ctx, hero, armor, pants, boots, -leading, -leading * swing, Math.max(0, -leading * passing), lift, motion);
+      paintPlantedLeg(ctx, hero, armor, pants, boots, leading, leading * swing, Math.max(0, leading * passing), lift, motion);
+    }
+  };
+  const feetInFront = sin < -0.38;
+  if (!feetInFront) paintLegs();
+
+  const lean = side ? -2 * bend : 0;
+  const torsoMid = -36 + 15 * bend - 5 * tuck;
+  const torsoHeight = 1 - 0.31 * bend;
+  const shoulderY = pitchY(torsoMid - 20 * torsoHeight, 0, motion);
+  const inverted = cos < 0;
+  const nearShoulder = side ? -4 : inverted ? -12 : 12;
+  const farShoulder = side ? 5 : -nearShoulder;
+  const armTravel = swimming ? swing * 0.85 : swing * 0.47;
+  const farItem = back ? pose.item : null;
+  const mounted = pose.item && typeof pose.item === 'object' && 'sprite' in pose.item ? pose.item : null;
+  const aiming = mounted?.mode === 'aim' || mounted?.mode === 'thrust';
+  const holdingToolUpright = mounted?.mode === 'upright' || mounted?.mode === 'drink';
+  const sip = mounted?.drinkLift ?? 0;
+  const aimAngle = side ? -0.06 : back ? -1.21 : 1.16;
+  const movingThroughAim = aiming ? armTravel * 0.20 : armTravel;
+  const actionInHold = mounted?.mode === 'thrust' ? -0.37 * action : 0;
+  const recoil = Math.max(mounted?.recoil ?? 0, mounted?.mode === 'aim' ? action * 0.45 : 0);
+  const recovery = (mounted?.reload ?? 0) * 0.52 + recoil * 0.22;
+  const forwardGrip = aiming && mounted?.twoHanded ? mounted.supportGrip : undefined;
+  const crossBody = !!forwardGrip && !side && !back;
+  const carryShoulder = mounted?.torchTipInFrame ? -0.9 + armTravel * 0.65
+    : (holdingToolUpright ? -0.47 : -0.13) + movingThroughAim;
+  const carryElbow = holdingToolUpright ? -0.54 : -0.32;
+  // Bring the bottle neck to the mouth from the side or across the chest.
+  const primaryShoulder = aiming ? (crossBody ? 0.72 : side ? -1.02 : -0.58) + recovery + actionInHold
+    : carryShoulder * (1 - sip) + (side ? -1.72 : -2.86) * sip + actionAngle
+      - (mounted ? 0 : 0.20 * bend + 0.58 * tuck);
+  const primaryElbow = aiming ? (crossBody ? 1.21 : -0.64) + recovery * 0.4
+    : carryElbow * (1 - sip) + (side ? -0.70 : -1.62) * sip - action * 0.28 - (mounted ? 0 : 0.36 * bend);
+  const support = mounted && forwardGrip ? fitSupportArm(mounted, forwardGrip,
+    back ? farShoulder - nearShoulder : nearShoulder - farShoulder,
+    primaryShoulder, primaryElbow, aimAngle + (mounted.reload ?? 0) * 0.73 - recoil * 0.22, action, side) : null;
+  const supportShoulder = support?.shoulder ?? (aiming && mounted?.twoHanded ? -0.79 + recovery - movingThroughAim
+    : 0.17 - movingThroughAim + 0.42 * bend);
+  const supportElbow = support?.elbow ?? (aiming && mounted?.twoHanded ? -0.73 : -0.27 - 0.78 * bend);
+  const chest = armor?.chest;
+  const torso = getWardrobeSprite(chest, view);
+  const sleeve = getWardrobeSprite(chest, 'sleeve');
+  const glove = getWardrobeSprite(armor?.hands, 'single');
+  const supportInFront = crossBody || (view === 'front' && torso?.replacesBody);
+  const folded = bend > 0.04;
+
+  // A tucked torso retains thickness when viewed end-on. Blend the two
+  // painted surfaces across that angle while the scarf or soles pass in front.
+  const surface = (paintSurface: (surfaceView: BodyView) => void) => {
+    const draw = (flipped: boolean, alpha: number) => {
+      if (alpha <= 0) return;
+      const surfaceView = side ? 'side' : motion.away !== flipped ? 'back' : 'front';
+      ctx.save();
+      ctx.globalAlpha *= alpha;
+      ctx.translate(lean, pitchY(torsoMid, 0, motion) + lift);
+      ctx.scale(1 + bend * 0.12, torsoHeight * Math.hypot(cos, 0.86 * sin) * (flipped ? -1 : 1));
+      if (side && bend) ctx.transform(1, 0, -0.33 * bend, 1, 0, 0);
+      ctx.translate(0, 36);
+      paintSurface(surfaceView);
+      ctx.restore();
+    };
+    const upright = Math.max(0, Math.min(1, 0.5 + cos * 4));
+    draw(false, upright);
+    draw(true, 1 - upright);
+  };
+
+  const drawHead = () => {
+    ctx.save();
+    const nod = side ? 0.32 * bend : 0;
+    ctx.translate(side ? 2 + 11 * bend : 0, pitchY(-71 + 24 * bend + 4 * tuck, motion.away ? -9 : 9, motion) + lift);
+    ctx.rotate(nod + swing * -0.06 + Math.sin(pose.time * 1.7) * 0.02);
+    if (motion.crown < 1) {
+      ctx.save();
+      ctx.globalAlpha *= 1 - motion.crown;
+      ctx.scale(1, cos);
+      ctx.translate(0, 14);
+      paintDressedHead(ctx, hero, armorAtlas, armor, view);
+      ctx.restore();
+    }
+    if (motion.crown > 0) {
+      ctx.globalAlpha *= motion.crown;
+      if (motion.away) ctx.scale(1, -1);
+      const head = armor?.head;
+      if (head === 'Headlamp') paintWardrobeSprite(ctx, motionSprite(undefined, 'crown'), -15, -13, 30, 26);
+      paintWardrobeSprite(ctx, motionSprite(head, 'crown') ?? motionSprite(undefined, 'crown'), -16, -14, 32, 28);
+    }
+    ctx.restore();
+  };
+  const arm = (mirror: boolean, x: number, shoulder: number, elbow: number, item: HeldItem | null, use: number) => {
+    ctx.save();
+    ctx.translate(side ? 5 * bend : 0, shoulderY + lift);
+    ctx.scale(1, 1 - tuck * 0.19);
+    ctx.translate(0, 56);
+    // Bring both empty wrists across the chest during a somersault.
+    // An equipped item's support hand keeps its existing foregrip solution.
+    const fold = pose.item ? 0 : tuck;
+    const across = Math.sign(x);
+    const armAngle = shoulder * (1 - fold) + across * (1.72 + (1 - cos) * 0.20) * fold;
+    const elbowAngle = elbow * (1 - fold) - across * 2.32 * fold;
+    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, inverted ? x < 0 : mirror,
+      x, armAngle, elbowAngle, item, use, aimAngle);
+    ctx.restore();
+  };
+
+  if (feetInFront) drawHead();
+  const accessory = armor?.back;
+  const backLayer = accessory && !back && (hasFactionWardrobePart(accessory) || accessory.endsWith('Cape'));
+  if (backLayer) surface(v => paintBackSlot(ctx, armorAtlas, armor, v));
+  if (!supportInFront) {
+    arm(!side, farShoulder, back ? primaryShoulder : supportShoulder,
+      back ? primaryElbow : supportElbow, farItem, back ? action : 0);
+  }
+  if (back && forwardGrip) arm(false, nearShoulder, supportShoulder, supportElbow, null, 0);
+  surface(v => paintBodyLayers(ctx, hero, armorAtlas, pose, v, pants, folded, motion.verticalRoll && tuck > 0.8));
+  if (accessory && !backLayer) surface(v => paintBackSlot(ctx, armorAtlas, armor, v));
+  if (!feetInFront) drawHead();
+  if (supportInFront) arm(true, farShoulder, supportShoulder, supportElbow, null, 0);
   if (!back || !forwardGrip) {
-    paintArm(ctx, hero, props, armorAtlas, armor?.hands, glove, sleeve, false, nearShoulder,
-      back ? supportShoulder : primaryShoulder, back ? supportElbow : primaryElbow,
-      back ? null : pose.item, action, aimAngle);
+    arm(false, nearShoulder, back ? supportShoulder : primaryShoulder, back ? supportElbow : primaryElbow,
+      back ? null : pose.item, action);
   }
+  if (feetInFront) paintLegs();
   ctx.restore();
 }
 

@@ -19,22 +19,16 @@ const HOT_SPRING_WATER_TILE_TYPE = 6; // From TileType enum
 
 // Cache for detected hot springs to avoid recalculating every frame
 let cachedHotSprings: DetectedHotSpring[] = [];
-let lastChunkDataHash = '';
+let lastChunkData: Map<string, WorldChunkData> | undefined;
 
 /**
  * Detects hot spring clusters from world chunk data
  */
 export function detectHotSprings(worldChunkData: Map<string, WorldChunkData>): DetectedHotSpring[] {
-    // Create a hash of chunk data to detect changes
-    const currentHash = Array.from(worldChunkData.keys()).sort().join(',');
-    
-    // Return cached results if data hasn't changed
-    if (currentHash === lastChunkDataHash && cachedHotSprings.length > 0) {
-        return cachedHotSprings;
-    }
-    
-    lastChunkDataHash = currentHash;
-    
+    // WorldChunkDataRuntime publishes an immutable map snapshot on each change.
+    if (worldChunkData === lastChunkData) return cachedHotSprings;
+    lastChunkData = worldChunkData;
+
     // Build a map of all hot spring water tiles
     const hotSpringTiles = new Set<string>();
     
@@ -173,6 +167,6 @@ function floodFillCluster(
  */
 export function clearHotSpringCache(): void {
     cachedHotSprings = [];
-    lastChunkDataHash = '';
+    lastChunkData = undefined;
 }
 

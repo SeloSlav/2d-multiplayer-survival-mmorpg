@@ -92,7 +92,9 @@ export function subscribeChunkBatches(
   environmentalQueries: string[]
 ): SubscriptionHandle[] {
   const handles: SubscriptionHandle[] = [];
-  const resourceQueries = resourceTables.map((tableName) => chunkQuery(tableName, chunkIndex));
+  // Servers predating factions reject the whole batch if it contains this table.
+  const factionTable = 'faction_deployable';
+  const resourceQueries = resourceTables.filter(name => name !== factionTable).map(name => chunkQuery(name, chunkIndex));
 
   if (resourceQueries.length > 0) {
     handles.push(
@@ -101,6 +103,10 @@ export function subscribeChunkBatches(
         .onError((error) => console.error(`[SpatialSubscriptions] Resource batch error for chunk ${chunkIndex}:`, error))
         .subscribe(resourceQueries)
     );
+  }
+
+  if (resourceTables.includes(factionTable)) {
+    handles.push(subscribeQueries(connection, [chunkQuery(factionTable, chunkIndex)], factionTable));
   }
 
   if (environmentalQueries.length > 0) {

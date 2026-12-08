@@ -23,22 +23,16 @@ const QUARRY_TILE_TYPE = 7; // From TileType enum - Quarry tiles (rocky gray-bro
 
 // Cache for detected quarries to avoid recalculating every frame
 let cachedQuarries: DetectedQuarry[] = [];
-let lastChunkDataHash = '';
+let lastChunkData: Map<string, WorldChunkData> | undefined;
 
 /**
  * Detects quarry clusters from world chunk data
  */
 export function detectQuarries(worldChunkData: Map<string, WorldChunkData>): DetectedQuarry[] {
-    // Create a hash of chunk data to detect changes
-    const currentHash = Array.from(worldChunkData.keys()).sort().join(',');
-    
-    // Return cached results if data hasn't changed
-    if (currentHash === lastChunkDataHash && cachedQuarries.length > 0) {
-        return cachedQuarries;
-    }
-    
-    lastChunkDataHash = currentHash;
-    
+    // WorldChunkDataRuntime publishes an immutable map snapshot on each change.
+    if (worldChunkData === lastChunkData) return cachedQuarries;
+    lastChunkData = worldChunkData;
+
     // Build a map of all quarry tiles
     const quarryTiles = new Set<string>();
     
@@ -178,5 +172,5 @@ function floodFillCluster(
  */
 export function clearQuarryCache(): void {
     cachedQuarries = [];
-    lastChunkDataHash = '';
+    lastChunkData = undefined;
 }

@@ -852,6 +852,7 @@ export const renderYSortedEntities = ({
 
         const isUnderwaterEntity =
           isHumanPlayer ||
+          (type === 'wild_animal' && (entity.species.tag === 'SalmonShark' || entity.species.tag === 'Jellyfish')) ||
           type === 'living_coral' ||
           type === 'dropped_item' ||
           type === 'projectile' ||
@@ -1184,7 +1185,7 @@ export const renderYSortedEntities = ({
                  : undefined;
              renderEquippedItem(ctx, playerForRendering, equipment, itemDef, itemDefinitions, itemImg, nowMs,
                  jumpOffset, itemImagesRef.current, playerEffects, localPlayerId, playerForRendering.direction,
-                 playerIsSnorkelingEarly, spin);
+                 playerIsSnorkelingEarly, spin, cutoutReady);
          };
 
          if (itemBehindPlayer) drawSeparateItem();
