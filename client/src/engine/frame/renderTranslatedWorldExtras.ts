@@ -184,8 +184,7 @@ export function renderTranslatedWorldExtrasUnderCampfireOverlay(
       clouds: currentInterpolatedClouds,
       cloudImages: cloudImagesRef.current,
       worldScale: 1,
-      cameraOffsetX: currentCameraOffsetX,
-      cameraOffsetY: currentCameraOffsetY,
+      viewBounds,
     });
   }
 

@@ -8,8 +8,7 @@ interface RenderCloudsParams {
   clouds: Map<string, InterpolatedCloudData>; // <<< Changed type
   cloudImages: Map<string, HTMLImageElement>; // Added to accept loaded cloud images
   worldScale: number;
-  cameraOffsetX: number;
-  cameraOffsetY: number;
+  viewBounds: { minX: number; maxX: number; minY: number; maxY: number };
 }
 
 // Pre-computed constants
@@ -30,50 +29,58 @@ function getCloudImageName(shapeTag: string): string {
   return cached;
 }
 
-export function renderCloudsDirectly({ ctx, clouds, cloudImages, worldScale }: RenderCloudsParams): void {
-  if (!clouds || clouds.size === 0) return;
-  if (!cloudImages || cloudImages.size === 0) {
-    // Cloud images not loaded yet - skip rendering silently
-    return;
+const SHADOW_SIZE = 128;
+const shadows = new WeakMap<HTMLImageElement, Map<number, HTMLCanvasElement>>();
+
+function getShadow(image: HTMLImageElement, blur: number): HTMLCanvasElement | null {
+  let variants = shadows.get(image);
+  if (!variants) {
+    variants = new Map();
+    shadows.set(image, variants);
   }
+  const cached = variants.get(blur);
+  if (cached) return cached;
 
-  // Pre-compute scale factor
-  const scaledMultiplier = worldScale * CLOUD_SIZE_MULTIPLIER;
-  
-  // Use forEach with arrow function - Map.forEach is well-optimized
-  clouds.forEach(cloud => {
-    const { currentRenderPosX, currentRenderPosY, width, height, rotationDegrees, currentOpacity, blurStrength, shape } = cloud;
+  const shadow = document.createElement('canvas');
+  const padding = blur * 3;
+  shadow.width = shadow.height = SHADOW_SIZE + padding * 2;
+  const ctx = shadow.getContext('2d');
+  if (!ctx) return null;
+  ctx.filter = 'brightness(0%) blur(' + blur + 'px)';
+  ctx.drawImage(image, padding, padding, SHADOW_SIZE, SHADOW_SIZE);
+  variants.set(blur, shadow);
+  return shadow;
+}
 
-    // Use cached image name lookup
-    const imageName = getCloudImageName(shape.tag);
-    const cloudImage = cloudImages.get(imageName);
+export function renderCloudsDirectly({ ctx, clouds, cloudImages, worldScale, viewBounds }: RenderCloudsParams): void {
+  if (!clouds?.size || !cloudImages?.size) return;
 
-    if (!cloudImage) return; // Skip if image not loaded/found
+  for (const cloud of clouds.values()) {
+    const { width, height, currentOpacity } = cloud;
+    if (currentOpacity <= 0 || width <= 0 || height <= 0) continue;
+    const worldWidth = width * CLOUD_SIZE_MULTIPLIER;
+    const worldHeight = height * CLOUD_SIZE_MULTIPLIER;
+    // Quantize the blur in sprite pixels so moving clouds share a bounded set of shadows.
+    const blur = Math.min(16, Math.max(0, Math.round(cloud.blurStrength * SHADOW_SIZE / Math.sqrt(worldWidth * worldHeight))));
+    const paddedScale = 1 + 6 * blur / SHADOW_SIZE;
+    const radius = Math.hypot(worldWidth, worldHeight) * paddedScale / 2;
+    const x = cloud.currentRenderPosX;
+    const y = cloud.currentRenderPosY;
+    if (x + radius < viewBounds.minX || x - radius > viewBounds.maxX ||
+        y + radius < viewBounds.minY || y - radius > viewBounds.maxY) continue;
 
-    // Pre-compute values
-    const renderWidth = width * scaledMultiplier;
-    const renderHeight = height * scaledMultiplier;
-    const halfWidth = renderWidth * 0.5;
-    const halfHeight = renderHeight * 0.5;
+    const image = cloudImages.get(getCloudImageName(cloud.shape.tag));
+    if (!image?.complete || !image.naturalWidth) continue;
+    const shadow = getShadow(image, blur);
+    if (!shadow) continue;
 
+    const drawWidth = worldWidth * paddedScale * worldScale;
+    const drawHeight = worldHeight * paddedScale * worldScale;
     ctx.save();
-    ctx.translate(currentRenderPosX * worldScale, currentRenderPosY * worldScale); 
-    ctx.rotate(rotationDegrees * DEG_TO_RAD);
-
-    const darkerOpacity = Math.min(currentOpacity * 1.5, 0.15);
-    ctx.globalAlpha = darkerOpacity;
-
-    // Only set filter if blur is needed (filter changes are expensive)
-    if (blurStrength > 0) {
-      ctx.filter = `brightness(0%) blur(${blurStrength * worldScale}px)`;
-    } else {
-      ctx.filter = 'brightness(0%)';
-    }
-    
-    ctx.drawImage(cloudImage, -halfWidth, -halfHeight, renderWidth, renderHeight);
-    ctx.restore(); 
-  });
-
-  ctx.filter = 'none';
-  ctx.globalAlpha = 1.0;
+    ctx.translate(x * worldScale, y * worldScale);
+    ctx.rotate(cloud.rotationDegrees * DEG_TO_RAD);
+    ctx.globalAlpha = Math.min(currentOpacity * 1.5, 0.15);
+    ctx.drawImage(shadow, -drawWidth / 2, -drawHeight / 2, drawWidth, drawHeight);
+    ctx.restore();
+  }
 }
