@@ -60,7 +60,7 @@ test('every faction item has a square inventory painting with transparency', asy
   }));
 });
 
-test('all worn hats leave Babushka’s own facial features visible in front and profile', async () => {
+test('only the Hive Venom gas mask covers Babushka’s facial features in front and profile', async () => {
   const wardrobe = JSON.parse(await readFile(new URL('wardrobe-regions.json', art)));
   const motion = JSON.parse(await readFile(new URL('babushka-motion-regions.json', art)));
   // Eyes, nose, mouth and cheeks in the original head painting.
@@ -86,9 +86,13 @@ test('all worn hats leave Babushka’s own facial features visible in front and 
       for (const [u, v] of points) {
         const col = Math.floor((-15 + u * 30 - left) * w / width);
         const row = Math.floor((-33 + v * 38 - top) * h / height);
-        if (col < 0 || col >= w || row < 0 || row >= h) continue;
-        const alpha = data[((y + row) * info.width + x + col) * 4 + 3];
-        assert.ok(alpha < 24, `${name} ${view} paints over the face at ${u}, ${v}`);
+        const inside = col >= 0 && col < w && row >= 0 && row < h;
+        const alpha = inside ? data[((y + row) * info.width + x + col) * 4 + 3] : 0;
+        if (name === 'Hive Venom Helm') {
+          assert.ok(alpha > 230, `gas mask ${view} leaves the face exposed at ${u}, ${v}`);
+        } else {
+          assert.ok(alpha < 24, `${name} ${view} paints over the face at ${u}, ${v}`);
+        }
       }
     }
   }

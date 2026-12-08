@@ -40,7 +40,7 @@
   "Hive Foundry Helm": {"crown":[532,1188,64,62]},
   "Hive Foundry Jacket": {"crouchFront":[404,639,81,88],"crouchSide":[488,639,70,88],"crouchBack":[561,639,84,86],"rollFront":[648,639,84,84],"rollBack":[735,639,84,83]},
   "Hive Venom Boots": {"toe":[889,1060,23,54],"heel":[915,1060,24,54],"sole":[942,1060,27,54]},
-  "Hive Venom Helm": {"crown":[599,1188,64,62]},
+  "Hive Venom Helm": {"crown":[599,1188,58,68]},
   "Hive Venom Jacket": {"crouchFront":[822,639,81,88],"crouchSide":[906,639,74,88],"crouchBack":[2,730,84,88],"rollFront":[89,730,84,84],"rollBack":[176,730,84,84]},
   "Leather Boots": {"toe":[222,1003,28,54],"heel":[253,1003,28,54],"sole":[284,1003,28,54]},
   "Leather Chestplate": {"crouchFront":[777,93,84,86],"crouchSide":[864,93,77,88],"crouchBack":[2,184,84,85],"rollFront":[89,184,84,87],"rollBack":[176,184,84,82]},
